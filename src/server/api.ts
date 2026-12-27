@@ -1,3 +1,4 @@
+import { ru } from "../messages/ru";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma, type User } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -20,7 +21,7 @@ export class Problem extends Error {
 export function check(
   ok: unknown,
   status = 400,
-  message = "Проверьте введённые данные.",
+  message: string = ru.invalidInput,
 ): asserts ok {
   if (!ok) throw new Problem(status, message);
 }
@@ -32,7 +33,7 @@ export function limit(key: string, n: number, seconds = 60, now = Date.now()) {
   if (hits.length >= n)
     throw new Problem(
       429,
-      "Слишком много попыток. Попробуйте позже.",
+      ru.tooMany,
       Math.ceil((hits[0] + window - now) / 1000),
     );
   hits.push(now);
@@ -88,11 +89,7 @@ async function parseBody(req: NextRequest, path: string) {
     const origin =
       req.headers.get("origin") ||
       URL.parse(req.headers.get("referer") || "")?.origin;
-    check(
-      origin && origin === process.env.APP_URL,
-      403,
-      "Недопустимый источник запроса.",
-    );
+    check(origin && origin === process.env.APP_URL, 403, ru.invalidOrigin);
   }
   const multipart = path.startsWith("data/import/");
   const max = multipart ? 11 * 1024 * 1024 : 65536;
@@ -108,7 +105,7 @@ async function parseBody(req: NextRequest, path: string) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.length;
-      check(bytes <= max, 413, "Файл слишком большой.");
+      check(bytes <= max, 413, ru.tooLarge);
       parts.push(value);
     }
   try {
@@ -121,7 +118,7 @@ async function parseBody(req: NextRequest, path: string) {
       .record(z.string(), z.unknown())
       .parse(bytes ? JSON.parse(data.toString()) : {});
   } catch {
-    throw new Problem(400, "Некорректный запрос.");
+    throw new Problem(400, ru.invalidRequest);
   }
 }
 export function router(routes: Routes, open: string[]) {
@@ -145,7 +142,7 @@ export function router(routes: Routes, open: string[]) {
           a.every((s, i) => (s === ":id" ? !!(id = parts[i]) : s === parts[i]))
         );
       });
-      check(key, 404, "Страница не найдена.");
+      check(key, 404, ru.notFound);
       if (key.includes(":id") && !path.startsWith("invites/"))
         z.uuid().parse(id);
       const raw =
@@ -171,11 +168,11 @@ export function router(routes: Routes, open: string[]) {
               },
               include: { user: true },
             });
-            check(s && s.expiresAt > new Date(), 401, "Войдите в аккаунт.");
+            check(s && s.expiresAt > new Date(), 401, ru.loginRequired);
             c.user = s.user;
             c.sessionId = s.id;
             if (path.startsWith("admin/"))
-              check(c.user.isAdmin, 403, "Недостаточно прав.");
+              check(c.user.isAdmin, 403, ru.accessDenied);
           }
           return routes[key](c);
         },
@@ -204,27 +201,23 @@ export function router(routes: Routes, open: string[]) {
         });
       return response;
     } catch (e) {
-      let p = new Problem(500, "Не удалось выполнить операцию.");
+      let p = new Problem(500, ru.operationError);
       if (e instanceof Problem) p = e;
       if (e instanceof z.ZodError)
         p = new Problem(
           400,
-          "Проверьте введённые данные.",
+          ru.invalidInput,
           undefined,
           "VALIDATION",
           Object.fromEntries(
-            e.issues.map((i) => [
-              String(i.path[0] ?? "form"),
-              "Недопустимое значение.",
-            ]),
+            e.issues.map((i) => [String(i.path[0] ?? "form"), ru.invalidValue]),
           ),
         );
       if (e instanceof Prisma.PrismaClientKnownRequestError) {
-        if (e.code === "P2025") p = new Problem(404, "Запись не найдена.");
+        if (e.code === "P2025") p = new Problem(404, ru.missingRecord);
         if (["P2002", "P2034"].includes(e.code))
-          p = new Problem(409, "Конфликт данных. Обновите страницу.");
-        if (e.code === "P2003")
-          p = new Problem(400, "Связанная запись не найдена.");
+          p = new Problem(409, ru.conflict);
+        if (e.code === "P2003") p = new Problem(400, ru.missingRelation);
       }
       console.warn(
         JSON.stringify({

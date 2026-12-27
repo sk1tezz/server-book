@@ -1,4 +1,6 @@
 "use client";
+import { ru } from "../messages/ru";
+
 import { useState } from "react";
 import { Clock, Download } from "lucide-react";
 import {
@@ -41,7 +43,7 @@ function Entries({ items }: { items: Feed[] }) {
       </a>
     ))
   ) : (
-    <p className="secondary">Событий пока нет</p>
+    <p className="secondary">{ru.noEvents}</p>
   );
 }
 export function Activity({ id }: { id?: string }) {
@@ -51,7 +53,7 @@ export function Activity({ id }: { id?: string }) {
   return (
     <aside className="panel activity">
       <div className="between">
-        <h2>Последние изменения</h2>
+        <h2>{ru.recent}</h2>
         <Clock />
       </div>
       {data ? <Entries items={data.items} /> : <Wait error={error} />}
@@ -59,7 +61,7 @@ export function Activity({ id }: { id?: string }) {
         className="link"
         href={"/audit" + (id ? "?period=all&serverId=" + id : "")}
       >
-        Открыть журнал
+        {ru.openJournal}
       </a>
     </aside>
   );
@@ -82,12 +84,12 @@ export function Notifications() {
           })
         }
       >
-        Отметить все прочитанными
+        {ru.readAll}
       </button>
       {data.items.length ? (
         <Entries items={data.items} />
       ) : (
-        <Empty text="Уведомлений пока нет" />
+        <Empty text={ru.noNotifications} />
       )}
     </div>
   );
@@ -103,27 +105,24 @@ export function Journal() {
   >("audit?" + q);
   const [extra, set] = useState(q.has("action"));
   const filters: Record<string, string> = {
-    all: "Все действия",
-    auth: "Вход и безопасность",
-    server: "Серверы",
-    folder: "Папки",
-    tag: "Теги",
-    invite: "Приглашения",
-    user: "Пользователи",
-    data: "Данные",
+    all: ru.allActions,
+    auth: ru.security,
+    server: ru.servers,
+    folder: ru.folders,
+    tag: ru.tags,
+    invite: ru.invites,
+    user: ru.users,
+    data: ru.data,
   };
   return (
     <>
-      <Heading
-        title="Журнал действий"
-        desc="Полный аудит действий участников команды."
-      >
+      <Heading title={ru.audit} desc={ru.auditHelp}>
         <button
           className="btn"
           onClick={() => run(() => api("audit/export.csv?" + q))}
         >
           <Download />
-          Экспорт CSV
+          {ru.exportCSV}
         </button>
       </Heading>
       <section className="panel stack">
@@ -134,17 +133,17 @@ export function Journal() {
               className={(q.get("period") || "7d") === p ? "active" : ""}
               onClick={() => change("period", p)}
             >
-              {["За 1 день", "За 7 дней", "За 30 дней", "За всё время"][i]}
+              {[ru.oneDay, ru.week, ru.month, ru.forever][i]}
             </button>
           ))}
         </div>
         <div className="filters">
           <select
-            aria-label="Сервер"
+            aria-label={ru.server}
             value={q.get("serverId") || ""}
             onChange={(e) => change("serverId", e.target.value)}
           >
-            <option value="">Все серверы</option>
+            <option value="">{ru.allServers}</option>
             {data?.subjects.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -152,7 +151,7 @@ export function Journal() {
             ))}
           </select>
           <select
-            aria-label="Пользователь"
+            aria-label={ru.user}
             value={q.get("actor") || q.get("actorUserId") || ""}
             onChange={(e) => {
               const system = e.target.value === "system";
@@ -160,8 +159,8 @@ export function Journal() {
               change(system ? "actor" : "actorUserId", e.target.value);
             }}
           >
-            <option value="">Все пользователи</option>
-            <option value="system">Система</option>
+            <option value="">{ru.allUsers}</option>
+            <option value="system">{ru.system}</option>
             {data?.actors.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.login}
@@ -169,7 +168,7 @@ export function Journal() {
             ))}
           </select>
           <select
-            aria-label="Категория"
+            aria-label={ru.category}
             value={q.get("category") || "all"}
             onChange={(e) => change("category", e.target.value)}
           >
@@ -180,15 +179,15 @@ export function Journal() {
             ))}
           </select>
           <button className="btn" onClick={() => set(!extra)}>
-            Действие
+            {ru.action}
           </button>
           {(extra || q.has("action")) && (
             <select
-              aria-label="Действие"
+              aria-label={ru.action}
               value={q.get("action") || ""}
               onChange={(e) => change("action", e.target.value)}
             >
-              <option value="">Все действия</option>
+              <option value="">{ru.allActions}</option>
               {Object.entries(actions).map(([v, t]) => (
                 <option key={v} value={v}>
                   {t}
@@ -197,19 +196,13 @@ export function Journal() {
             </select>
           )}
           <a className="btn ghost" href="/audit">
-            Сбросить
+            {ru.clear}
           </a>
         </div>
         {data ? (
           <>
             <Table
-              headers={[
-                "Время",
-                "Пользователь",
-                "Действие",
-                "Объект",
-                "Описание",
-              ]}
+              headers={[ru.time, ru.user, ru.action, ru.object, ru.description]}
               rows={data.items.map((r) => [
                 date(r.createdAt, true),
                 r.actorLogin,
@@ -240,7 +233,7 @@ export function Journal() {
                     )
                   }
                 >
-                  Подробнее
+                  {ru.details}
                 </button>,
               ])}
             />

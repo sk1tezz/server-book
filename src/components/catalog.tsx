@@ -1,4 +1,6 @@
 "use client";
+import { ru } from "../messages/ru";
+
 import { useState, useEffect } from "react";
 import {
   Server,
@@ -37,7 +39,7 @@ import {
 } from "./ui";
 import { Activity } from "./feed";
 import { defaults, generate } from "../lib/cards";
-export const protocols = { SSH: "SSH", RDP: "RDP", OTHER: "Другое" };
+export const protocols = { SSH: "SSH", RDP: "RDP", OTHER: ru.other };
 export function useTaxonomy() {
   const { show, run, refresh, close, ask } = useUI();
   return function manage(
@@ -46,10 +48,10 @@ export function useTaxonomy() {
     onSave?: (r: Named) => void,
   ) {
     const tag = group === "tags",
-      word = tag ? "тег" : "папку",
+      word = tag ? ru.tagObject : ru.folderObject,
       path = group + (row ? "/" + row.id : "");
     show(
-      (row ? "Переименовать " : "Создать ") + word,
+      (row ? ru.renameNamed : ru.createNamed) + word,
       <form
         className="stack"
         onSubmit={(e) => {
@@ -65,7 +67,7 @@ export function useTaxonomy() {
       >
         <Field
           name="name"
-          label="Название"
+          label={ru.name}
           maxLength={tag ? 32 : 64}
           defaultValue={row?.name}
         />
@@ -76,20 +78,18 @@ export function useTaxonomy() {
               className="btn danger"
               onClick={() =>
                 ask(
-                  "Удалить " + word + " «" + row.name + "»?",
+                  ru.deleteNamed + word + " «" + row.name + "»?",
                   tag
-                    ? "Он исчезнет у всех карточек."
-                    : "Карточек без папки станет больше на " +
-                        row.count +
-                        ". Сами карточки останутся.",
+                    ? ru.removeTagWarning
+                    : ru.orphanCount + row.count + ru.keepCards,
                   () => api(path, {}, "DELETE"),
                 )
               }
             >
-              Удалить
+              {ru.remove}
             </button>
           )}
-          <Button>{row ? "Сохранить" : "Создать"}</Button>
+          <Button>{row ? ru.save : ru.create}</Button>
         </div>
       </form>,
     );
@@ -100,20 +100,17 @@ export function Taxonomy() {
     manage = useTaxonomy();
   return (
     <>
-      <Heading
-        title="Папки и теги"
-        desc="Организуйте карточки по категориям."
-      />
+      <Heading title={ru.taxonomy} desc={ru.organize} />
       <div className="pair">
         {[folders, tags].map((rows, i) => {
           const group = i ? "tags" : "folders";
           return (
             <section key={group} className="panel">
               <div className="between">
-                <h2>{i ? "Теги" : "Папки"}</h2>
+                <h2>{i ? ru.tags : ru.folders}</h2>
                 <button className="btn" onClick={() => manage(group)}>
                   <Plus />
-                  Создать
+                  {ru.create}
                 </button>
               </div>
               {rows.length ? (
@@ -126,13 +123,13 @@ export function Taxonomy() {
                       {r.name}
                     </a>
                     <span>{r.count}</span>
-                    <Icon title="Изменить" onClick={() => manage(group, r)}>
+                    <Icon title={ru.edit} onClick={() => manage(group, r)}>
                       <Pencil />
                     </Icon>
                   </div>
                 ))
               ) : (
-                <Empty text="Пока пусто" />
+                <Empty text={ru.empty} />
               )}
             </section>
           );
@@ -149,25 +146,19 @@ export function Trash() {
   return (
     <>
       <Heading
-        title="Корзина"
+        title={ru.trash}
         desc={
-          data.retentionDays
-            ? "Срок хранения в днях — " + data.retentionDays
-            : "Хранение без ограничения срока."
+          data.retentionDays ? ru.retention + data.retentionDays : ru.unlimited
         }
       >
         <button
           className="btn danger"
           disabled={!data.total}
           onClick={() =>
-            ask(
-              "Очистить корзину?",
-              "Восстановить карточки будет невозможно.",
-              () => api("trash/empty", {}),
-            )
+            ask(ru.emptyQuestion, ru.emptyWarning, () => api("trash/empty", {}))
           }
         >
-          Очистить корзину
+          {ru.emptyTrash}
         </button>
       </Heading>
       <section className="panel">
@@ -181,7 +172,7 @@ export function Trash() {
                 </p>
                 <p className="secondary small">
                   {s.deletedByLogin} · {date(s.deletedAt)}{" "}
-                  {s.autoDeleteAt && " · Автоудаление " + date(s.autoDeleteAt)}
+                  {s.autoDeleteAt && ru.purgeAt + date(s.autoDeleteAt)}
                 </p>
               </div>
               <button
@@ -190,25 +181,25 @@ export function Trash() {
                   run(async () => {
                     await api("servers/" + s.id + "/restore", {});
                     refresh();
-                  }, "Сервер восстановлен")
+                  }, ru.restored)
                 }
               >
-                Восстановить
+                {ru.restore}
               </button>
               <button
                 className="btn danger"
                 onClick={() =>
-                  ask("Удалить навсегда?", s.name, () =>
+                  ask(ru.purgeQuestion, s.name, () =>
                     api("servers/" + s.id + "/permanent", {}, "DELETE"),
                   )
                 }
               >
-                Удалить навсегда
+                {ru.purge}
               </button>
             </div>
           ))
         ) : (
-          <Empty text="Корзина пуста" />
+          <Empty text={ru.trashEmpty} />
         )}
         <Pager data={data} change={(n) => change("page", String(n))} />
       </section>
@@ -239,7 +230,7 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
   );
   const star = (
     <Icon
-      title={s.favorite ? "Убрать из избранного" : "В избранное"}
+      title={s.favorite ? ru.unstar : ru.star}
       aria-pressed={s.favorite}
       className={"star " + (s.favorite ? "on" : "")}
       onClick={() =>
@@ -254,7 +245,7 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
   );
   const reveal = (
     <Icon
-      title={password ? "Скрыть пароль" : "Показать пароль"}
+      title={password ? ru.hide : ru.reveal}
       onClick={() =>
         password
           ? set("")
@@ -272,12 +263,12 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
   const secret = password && (
     <div className="mono small">
       {password}
-      <p className="hint">Скроется через 30 секунд</p>
+      <p className="hint">{ru.autoHide}</p>
     </div>
   );
   const chips = (
     <div className="chips">
-      <span className="chip">{s.folder?.name || "Без папки"}</span>
+      <span className="chip">{s.folder?.name || ru.noFolder}</span>
       {s.tags.map((t) => (
         <span className="chip" key={t.id}>
           #{t.name}
@@ -287,22 +278,19 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
   );
   const open = s.protocol !== "OTHER" && (
     <button
-      title="Открыть в клиенте"
-      aria-label="Открыть в клиенте"
+      title={ru.openClient}
+      aria-label={ru.openClient}
       className={detail ? "btn wide" : "icon"}
       onClick={() =>
         run(async () => {
           const { uri } = await api<{ uri: string }>(path + "/open", {});
           show(
-            "Открыть в клиенте",
+            ru.openClient,
             <>
-              <p>
-                Если приложение не открылось, скопируйте адрес. Пароль
-                скопируйте отдельно.
-              </p>
+              <p>{ru.clientHelp}</p>
               <code>{uri}</code>
               <button className="btn primary" onClick={() => copy(uri)}>
-                Скопировать адрес
+                {ru.copyAddress}
               </button>
             </>,
           );
@@ -311,7 +299,7 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
       }
     >
       {s.protocol === "SSH" ? <Terminal /> : <Monitor />}
-      {detail && "Открыть в клиенте"}
+      {detail && ru.openClient}
     </button>
   );
   function clipboard(kind: string, label: string, full = false) {
@@ -345,25 +333,25 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
     return (
       <div className="detail-wrap stack">
         <div className="breadcrumb">
-          <a href="/">Серверы</a> / {s.name}
+          <a href="/">{ru.servers}</a> / {s.name}
         </div>
         <article className="panel stack">
           <div className="between">
             {badge}
             <div className="row">
               {star}
-              <a className="icon" href="/" aria-label="Закрыть">
+              <a className="icon" href="/" aria-label={ru.close}>
                 <X />
               </a>
             </div>
           </div>
           <h1>{s.name}</h1>
           <div className="detail-field">
-            <label>Хост / IP и порт</label>
+            <label>{ru.hostPort}</label>
             <div className="between mono">
               {s.host}:{s.port}
               <Icon
-                title="Скопировать адрес"
+                title={ru.copyAddress}
                 onClick={() => copy(s.host + ":" + s.port)}
               >
                 <Copy />
@@ -371,57 +359,58 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
             </div>
           </div>
           <div className="detail-field">
-            <label>Логин</label>
+            <label>{ru.login}</label>
             <div className="between mono">
               {s.login}
-              {clipboard("login", "Скопировать логин")}
+              {clipboard("login", ru.copyLogin)}
             </div>
           </div>
           <div className="detail-field">
-            <label>Пароль</label>
+            <label>{ru.password}</label>
             <div className="between">
               {secret || "••••••••••••"}
               <div className="row">
                 {reveal}
-                {clipboard("password", "Скопировать пароль")}
+                {clipboard("password", ru.copyPassword)}
               </div>
             </div>
           </div>
           <div className="detail-field">
-            <label>Папка и теги</label>
+            <label>{ru.classification}</label>
             {chips}
           </div>
           <div className="row">
-            {clipboard("login", "Скопировать логин", true)}
-            {clipboard("password", "Скопировать пароль", true)}
-            {clipboard("both", "Скопировать оба", true)}
+            {clipboard("login", ru.copyLogin, true)}
+            {clipboard("password", ru.copyPassword, true)}
+            {clipboard("both", ru.copyBoth, true)}
           </div>
           {open}
-          <small className="muted">
-            Пароль не передаётся в клиент — скопируйте его отдельно.
-          </small>
+          <small className="muted">{ru.passwordHelp}</small>
           <div className="between">
             <small className="secondary">
-              Создал {s.createdByLogin} · {date(s.createdAt)}
+              {ru.creator}
+              {s.createdByLogin} · {date(s.createdAt)}
               <br />
-              Изменил {s.updatedByLogin} · {date(s.updatedAt)}
+              {ru.editor}
+              {s.updatedByLogin} · {date(s.updatedAt)}
             </small>
             <div className="row">
               <a className="btn" href={"/" + path + "/edit"}>
                 <Pencil />
-                Редактировать
+                {ru.editCard}
               </a>
               <button
                 className="btn danger"
                 onClick={() =>
-                  ask("Переместить в корзину?", s.name, async () => {
+                  ask(ru.trashQuestion, s.name, async () => {
                     await api(path, {}, "DELETE");
                     go("/");
+                    return false;
                   })
                 }
               >
                 <Trash2 />
-                Удалить
+                {ru.remove}
               </button>
             </div>
           </div>
@@ -450,16 +439,16 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
       </div>
       <div className="credential">
         <span className="mono small secondary">{s.login}</span>
-        {clipboard("login", "Скопировать логин")}
+        {clipboard("login", ru.copyLogin)}
       </div>
       {chips}
       {secret}
       <div className="card-actions">
         {reveal}
-        {clipboard("password", "Скопировать пароль")}
-        {clipboard("both", "Скопировать оба")}
+        {clipboard("password", ru.copyPassword)}
+        {clipboard("both", ru.copyBoth)}
         {open}
-        <a className="icon" aria-label="Открыть карточку" href={"/" + path}>
+        <a className="icon" aria-label={ru.openCard} href={"/" + path}>
           <Ellipsis />
         </a>
       </div>
@@ -472,10 +461,10 @@ export function Dashboard() {
   const { data, error } = useLoad<Page<Item>>("servers?" + q, 250);
   return (
     <>
-      <Heading title="Серверы" desc="Общие доступы вашей команды">
+      <Heading title={ru.servers} desc={ru.shared}>
         <a href="/servers/new" className="btn primary">
           <Plus />
-          Добавить сервер
+          {ru.addServer}
         </a>
       </Heading>
       <div className="dashboard-grid">
@@ -488,7 +477,7 @@ export function Dashboard() {
                   <div>
                     <strong>{[total, stars, folders.length][i]}</strong>
                     <small className="muted">
-                      {["Серверов", "Избранных", "Папки"][i]}
+                      {[ru.serverCount, ru.starCount, ru.folders][i]}
                     </small>
                   </div>
                 </div>
@@ -498,37 +487,37 @@ export function Dashboard() {
           <div className="search">
             <Search />
             <input
-              aria-label="Поиск серверов"
-              placeholder="Поиск по названию, IP, логину, тегам…"
+              aria-label={ru.search}
+              placeholder={ru.searchHint}
               maxLength={120}
               value={q.get("q") || ""}
               onChange={(e) => change("q", e.target.value)}
             />
-            <Icon title="Очистить поиск" onClick={() => change("q", "")}>
+            <Icon title={ru.clearSearch} onClick={() => change("q", "")}>
               <X />
             </Icon>
           </div>
           <div className="filters">
             {Object.entries({
-              protocol: { "": "Все протоколы", ...protocols },
+              protocol: { "": ru.allProtocols, ...protocols },
               folderId: {
-                "": "Все папки",
+                "": ru.allFolders,
                 ...Object.fromEntries(folders.map((f) => [f.id, f.name])),
-                none: "Без папки",
+                none: ru.noFolder,
               },
               tagId: {
-                "": "Все теги",
+                "": ru.allTags,
                 ...Object.fromEntries(tags.map((t) => [t.id, t.name])),
               },
               sort: {
-                updated_desc: "Сначала изменённые",
-                name_asc: "По названию А–Я",
-                created_desc: "Сначала новые",
+                updated_desc: ru.updatedFirst,
+                name_asc: ru.alphabetical,
+                created_desc: ru.newest,
               },
             }).map(([k, values], i) => (
               <select
                 key={k}
-                aria-label={["Протокол", "Папка", "Теги", "Сортировка"][i]}
+                aria-label={[ru.protocol, ru.folder, ru.tags, ru.sort][i]}
                 value={q.get(k) || Object.keys(values)[0]}
                 onChange={(e) => change(k, e.target.value)}
               >
@@ -541,10 +530,12 @@ export function Dashboard() {
             ))}
           </div>
           <div className="between mb-3">
-            <span className="small muted">Найдено {data?.total ?? "…"}</span>
+            <span className="small muted">
+              {ru.found} {data?.total ?? "…"}
+            </span>
             {!!q.size && (
               <a className="btn ghost sm" href="/">
-                Сбросить фильтры
+                {ru.resetFilters}
               </a>
             )}
           </div>
@@ -559,13 +550,9 @@ export function Dashboard() {
                   ))}
                 </div>
               ) : (
-                <Empty
-                  text={
-                    q.size ? "Ничего не найдено" : "Пока нет ни одного сервера"
-                  }
-                >
+                <Empty text={q.size ? ru.noMatch : ru.noServers}>
                   <a className="link" href={q.size ? "/" : "/servers/new"}>
-                    {q.size ? "Сбросить фильтры" : "Добавить сервер"}
+                    {q.size ? ru.resetFilters : ru.addServer}
                   </a>
                 </Empty>
               )}
@@ -600,7 +587,8 @@ function Generator({ use }: { use: (s: string) => void }) {
   return (
     <>
       <label>
-        Длина — {length}
+        {ru.length}
+        {length}
         <input
           type="range"
           min={12}
@@ -609,36 +597,32 @@ function Generator({ use }: { use: (s: string) => void }) {
           onChange={(e) => change(+e.target.value, enabled)}
         />
       </label>
-      {[
-        "Заглавные",
-        "Строчные",
-        "Цифры",
-        "Символы",
-        "Исключить похожие 0O1lI",
-      ].map((t, i) => (
-        <label className="check" key={i}>
-          <input
-            type="checkbox"
-            checked={enabled[i]}
-            onChange={() =>
-              change(
-                length,
-                enabled.map((b, j) => (j === i ? !b : b)),
-              )
-            }
-          />
-          {t}
-        </label>
-      ))}
+      {[ru.upper, ru.lower, ru.digits, ru.symbols, ru.excludeSimilar].map(
+        (t, i) => (
+          <label className="check" key={i}>
+            <input
+              type="checkbox"
+              checked={enabled[i]}
+              onChange={() =>
+                change(
+                  length,
+                  enabled.map((b, j) => (j === i ? !b : b)),
+                )
+              }
+            />
+            {t}
+          </label>
+        ),
+      )}
       <code>{value}</code>
       <p>
         {!valid
-          ? "Выберите хотя бы один класс"
+          ? ru.requireGroup
           : length >= 20
-            ? "Очень надёжный"
+            ? ru.excellent
             : length >= 16
-              ? "Надёжный"
-              : "Средний"}
+              ? ru.strong
+              : ru.medium}
       </p>
       <div className="row">
         <button
@@ -646,15 +630,15 @@ function Generator({ use }: { use: (s: string) => void }) {
           className="btn"
           onClick={() => change(length, enabled)}
         >
-          Сгенерировать ещё
+          {ru.again}
         </button>
         <button disabled={!valid} className="btn" onClick={() => copy(value)}>
-          Скопировать
+          {ru.copy}
         </button>
       </div>
       <div className="dialog-actions">
         <button className="btn ghost" onClick={close}>
-          Отмена
+          {ru.cancel}
         </button>
         <button
           disabled={!valid}
@@ -664,7 +648,7 @@ function Generator({ use }: { use: (s: string) => void }) {
             close();
           }}
         >
-          Использовать
+          {ru.use}
         </button>
       </div>
     </>
@@ -674,14 +658,14 @@ function Editor({ s }: { s?: Item }) {
   const { folders, tags } = useBook(),
     manage = useTaxonomy(),
     { run, show } = useUI();
-  const [host, H] = useState(s?.host || ""),
-    [login, L] = useState(s?.login || ""),
-    [password, P] = useState(""),
-    [protocol, set] = useState<Item["protocol"]>(s?.protocol ?? "SSH"),
-    [port, num] = useState(String(s?.port ?? 22)),
-    [folder, F] = useState(s?.folder?.id || ""),
-    [ids, T] = useState(s?.tags.map((t) => t.id) || []),
-    [search, Q] = useState("");
+  const [host, setHost] = useState(s?.host || ""),
+    [login, setLogin] = useState(s?.login || ""),
+    [password, setPassword] = useState(""),
+    [protocol, setProtocol] = useState<Item["protocol"]>(s?.protocol ?? "SSH"),
+    [port, setPort] = useState(String(s?.port ?? 22)),
+    [folder, setFolder] = useState(s?.folder?.id || ""),
+    [ids, setTags] = useState(s?.tags.map((t) => t.id) || []),
+    [search, setSearch] = useState("");
   const { data } = useLoad<{ items: Item[] }>(
     host && login && port
       ? "servers/duplicates?" +
@@ -722,27 +706,27 @@ function Editor({ s }: { s?: Item }) {
       }}
     >
       <div className="between">
-        <h1>{s ? "Редактировать сервер" : "Добавить сервер"}</h1>
-        <a className="icon" href={back} aria-label="Закрыть">
+        <h1>{s ? ru.editServer : ru.addServer}</h1>
+        <a className="icon" href={back} aria-label={ru.close}>
           <X />
         </a>
       </div>
       <Field
-        label="Название *"
+        label={ru.requiredName}
         name="name"
         defaultValue={s?.name}
         placeholder="prod-api-02"
         maxLength={120}
       />
       <label className="field">
-        Протокол *
+        {ru.requiredProtocol}
         <select
           value={protocol}
           onChange={(e) => {
             const v = e.target.value as Item["protocol"];
             if (!port || +port === defaults[protocol])
-              num(String(defaults[v] ?? ""));
-            set(v);
+              setPort(String(defaults[v] ?? ""));
+            setProtocol(v);
           }}
         >
           {Object.entries(protocols).map(([k, v]) => (
@@ -754,55 +738,56 @@ function Editor({ s }: { s?: Item }) {
       </label>
       <div className="pair">
         <Field
-          label="Хост / IP *"
+          label={ru.requiredHost}
           value={host}
-          onChange={(e) => H(e.target.value)}
+          onChange={(e) => setHost(e.target.value)}
           maxLength={255}
-          placeholder="10.0.0.10 или server.ru"
+          placeholder={ru.hostHint}
         />
         <Field
-          label="Порт *"
+          label={ru.requiredPort}
           type="number"
           min={1}
           max={65535}
           value={port}
-          onChange={(e) => num(e.target.value)}
+          onChange={(e) => setPort(e.target.value)}
         />
       </div>
       <Field
-        label="Логин *"
+        label={ru.requiredLogin}
         value={login}
-        onChange={(e) => L(e.target.value)}
+        onChange={(e) => setLogin(e.target.value)}
         maxLength={128}
         placeholder="deploy"
       />
       {!!data?.items.length && (
         <div className="alert warning" role="status">
-          Похожая карточка уже есть — {data.items.map((t) => t.name).join(", ")}
-          . Сохранение разрешено.
+          {ru.duplicate}
+          {data.items.map((t) => t.name).join(", ")}
+          {ru.allowDuplicate}
         </div>
       )}
       <Field
-        label={s ? "Новый пароль" : "Пароль *"}
+        label={s ? ru.newPassword : ru.requiredPassword}
         type="password"
         autoComplete="new-password"
         required={!s}
         value={password}
-        onChange={(e) => P(e.target.value)}
+        onChange={(e) => setPassword(e.target.value)}
         maxLength={512}
-        placeholder={s ? "Оставьте пустым, чтобы не менять" : "Введите пароль"}
+        placeholder={s ? ru.leaveBlank : ru.enterPassword}
       />
       <button
         type="button"
         className="btn"
-        onClick={() => show("Генератор пароля", <Generator use={P} />)}
+        onClick={() => show(ru.generator, <Generator use={setPassword} />)}
       >
-        Сгенерировать пароль
+        {ru.generate}
       </button>
       <label className="field">
-        Папка
-        <select value={folder} onChange={(e) => F(e.target.value)}>
-          <option value="">Без папки</option>
+        {ru.folder}
+        <select value={folder} onChange={(e) => setFolder(e.target.value)}>
+          <option value="">{ru.noFolder}</option>
           {folders.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
@@ -813,17 +798,17 @@ function Editor({ s }: { s?: Item }) {
       <button
         type="button"
         className="btn ghost"
-        onClick={() => manage("folders", undefined, (r) => F(r.id))}
+        onClick={() => manage("folders", undefined, (r) => setFolder(r.id))}
       >
         <Plus />
-        Создать папку
+        {ru.createFolder}
       </button>
       <Field
-        label="Теги"
-        placeholder="Поиск тегов"
+        label={ru.tags}
+        placeholder={ru.tagSearch}
         required={false}
         value={search}
-        onChange={(e) => Q(e.target.value)}
+        onChange={(e) => setSearch(e.target.value)}
       />
       <div className="chips">
         {tags
@@ -839,7 +824,7 @@ function Editor({ s }: { s?: Item }) {
                 checked={ids.includes(t.id)}
                 disabled={ids.length >= 20 && !ids.includes(t.id)}
                 onChange={() =>
-                  T(
+                  setTags(
                     ids.includes(t.id)
                       ? ids.filter((i) => i !== t.id)
                       : [...ids, t.id],
@@ -854,20 +839,22 @@ function Editor({ s }: { s?: Item }) {
         type="button"
         className="btn ghost"
         disabled={ids.length >= 20}
-        onClick={() => manage("tags", undefined, (r) => T([...ids, r.id]))}
+        onClick={() =>
+          manage("tags", undefined, (r) => setTags([...ids, r.id]))
+        }
       >
         <Plus />
-        Создать тег
+        {ru.createTag}
       </button>
       <label className="check">
         <input name="favorite" type="checkbox" defaultChecked={s?.favorite} />
-        Добавить в избранное
+        {ru.addFavorite}
       </label>
       <div className="dialog-actions">
         <a className="btn ghost" href={back}>
-          Отмена
+          {ru.cancel}
         </a>
-        <Button>{s ? "Сохранить" : "Создать сервер"}</Button>
+        <Button>{s ? ru.save : ru.createServer}</Button>
       </div>
     </form>
   );

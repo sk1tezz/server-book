@@ -1,3 +1,4 @@
+import { ru } from "../messages/ru";
 import { randomBytes, scrypt } from "node:crypto";
 import { z } from "zod";
 import { NextResponse } from "next/server";
@@ -86,20 +87,13 @@ export async function unpack(raw: string, password: string) {
       ),
     );
   } catch {
-    throw new Problem(
-      422,
-      "Проверьте парольную фразу, формат и содержимое файла.",
-    );
+    throw new Problem(422, ru.invalidFile);
   }
 }
 async function download(c: Context) {
   limit("export" + c.user.id, 10);
   const password = phrase.parse(c.body.passphrase);
-  check(
-    password === c.body.passphraseConfirm,
-    400,
-    "Парольные фразы не совпадают.",
-  );
+  check(password === c.body.passphraseConfirm, 400, ru.phraseMismatch);
   const folders = await c.t.folder.findMany({ select: { name: true } }),
     tags = await c.t.tag.findMany({ select: { name: true } });
   const rows = await c.t.server.findMany({
@@ -142,11 +136,7 @@ async function taxonomy(
 ) {
   const table = c.t[kind] as typeof c.t.folder,
     all = distinct(names);
-  check(
-    all.size <= (kind === "tag" ? 1000 : 500),
-    422,
-    "Слишком много папок или тегов.",
-  );
+  check(all.size <= (kind === "tag" ? 1000 : 500), 422, ru.tooManyNames);
   const ids = new Map(
     (await table.findMany()).map((t) => [t.nameNormalized, t.id]),
   );
@@ -188,9 +178,9 @@ async function upload(c: Context, commit: boolean) {
   check(
     file instanceof File && file.type === "application/json",
     400,
-    "Выберите файл JSON.",
+    ru.selectJSON,
   );
-  check(file.size <= 10 * 1024 * 1024, 413, "Размер файла превышает 10 МБ.");
+  check(file.size <= 10 * 1024 * 1024, 413, ru.fileLimit);
   const p = await unpack(await file.text(), phrase.parse(passphrase));
   const folders = await taxonomy(
     c,

@@ -1,4 +1,6 @@
 "use client";
+import { ru } from "../messages/ru";
+
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   Server,
@@ -118,10 +120,10 @@ function Workspace({ path, install }: { path: string; install?: () => void }) {
         <div className="row">
           <Icon
             className="drawer-open"
-            title="Открыть меню"
+            title={ru.openMenu}
             onClick={() =>
               show(
-                "Меню",
+                ru.menu,
                 <Book.Provider value={book}>
                   <Side path={path} drawer />
                 </Book.Provider>,
@@ -136,22 +138,18 @@ function Workspace({ path, install }: { path: string; install?: () => void }) {
         <div className="headers">
           <a className="btn ghost audit-link" href="/audit">
             <Clock />
-            Журнал
+            {ru.journal}
           </a>
           {install && (
-            <Icon
-              title="Установить приложение"
-              className="install"
-              onClick={install}
-            >
+            <Icon title={ru.install} className="install" onClick={install}>
               <Download />
             </Icon>
           )}
           <div className="bell">
             <Icon
-              title="Уведомления"
+              title={ru.notifications}
               onClick={() =>
-                show("Уведомления", <Notifications />, "popup notices")
+                show(ru.notifications, <Notifications />, "popup notices")
               }
             >
               <Bell />
@@ -163,21 +161,21 @@ function Workspace({ path, install }: { path: string; install?: () => void }) {
           <Theme />
           <button
             className="btn ghost"
-            aria-label="Меню профиля"
+            aria-label={ru.profileMenu}
             onClick={() =>
               show(
                 user.login,
                 <>
                   <a className="navitem" href="/profile">
-                    Профиль и безопасность
+                    {ru.profile}
                   </a>
                   {user.isAdmin && (
                     <a className="navitem" href="/users">
-                      Пользователи и приглашения
+                      {ru.management}
                     </a>
                   )}
                   <a className="navitem" href="/data">
-                    Данные
+                    {ru.data}
                   </a>
                   <Logout />
                 </>,
@@ -212,7 +210,7 @@ function Workspace({ path, install }: { path: string; install?: () => void }) {
             user.isAdmin ? (
               <Users />
             ) : (
-              <Empty text="Недостаточно прав" />
+              <Empty text={ru.forbidden} />
             )
           ) : (
             <ServerPage id={path.split("/")[1]} edit={path.endsWith("/edit")} />
@@ -231,7 +229,7 @@ function Side({ path, drawer = false }: { path: string; drawer?: boolean }) {
       <nav className="stack tight">
         <a href="/" className={"navitem " + (!path && !q.size ? "active" : "")}>
           <Server />
-          <span>Все серверы</span>
+          <span>{ru.allServers}</span>
           {total}
         </a>
         <a
@@ -239,14 +237,14 @@ function Side({ path, drawer = false }: { path: string; drawer?: boolean }) {
           className={"navitem " + (q.has("favorite") ? "active" : "")}
         >
           <Star />
-          <span>Избранное</span>
+          <span>{ru.favorites}</span>
           {stars}
         </a>
       </nav>
       <div>
         <div className="between">
-          <span className="section-label">Папки</span>
-          <Icon title="Создать папку" onClick={() => manage("folders")}>
+          <span className="section-label">{ru.folders}</span>
+          <Icon title={ru.createFolder} onClick={() => manage("folders")}>
             <Plus />
           </Icon>
         </div>
@@ -263,7 +261,7 @@ function Side({ path, drawer = false }: { path: string; drawer?: boolean }) {
               <small>{f.count}</small>
             </a>
             <Icon
-              title={"Изменить " + f.name}
+              title={ru.editNamed + f.name}
               onClick={() => manage("folders", f)}
             >
               <Ellipsis />
@@ -273,8 +271,8 @@ function Side({ path, drawer = false }: { path: string; drawer?: boolean }) {
       </div>
       <div>
         <div className="between">
-          <span className="section-label">Теги</span>
-          <Icon title="Создать тег" onClick={() => manage("tags")}>
+          <span className="section-label">{ru.tags}</span>
+          <Icon title={ru.createTag} onClick={() => manage("tags")}>
             <Plus />
           </Icon>
         </div>
@@ -289,16 +287,16 @@ function Side({ path, drawer = false }: { path: string; drawer?: boolean }) {
       <nav className="stack tight">
         <a className="navitem" href="/folders">
           <Tags />
-          <span>Папки и теги</span>
+          <span>{ru.taxonomy}</span>
         </a>
         <a className="navitem" href="/trash">
           <Trash2 />
-          <span>Корзина</span>
+          <span>{ru.trash}</span>
           {trash}
         </a>
         <a className="navitem" href="/audit">
           <Clock />
-          Журнал действий
+          {ru.audit}
         </a>
       </nav>
       <small className="muted mt-auto">ServerBook</small>

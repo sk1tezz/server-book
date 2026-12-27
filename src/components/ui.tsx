@@ -1,4 +1,6 @@
 "use client";
+import { ru } from "../messages/ru";
+
 import {
   createContext,
   useContext,
@@ -74,7 +76,7 @@ export const date = (v: string, seconds = false) =>
     : "—";
 export function relative(v: string, now = Date.now()) {
   const minutes = Math.floor((now - Date.parse(v)) / 60000);
-  if (minutes < 1) return "только что";
+  if (minutes < 1) return ru.justNow;
   if (minutes >= 1440) return date(v);
   return new Intl.RelativeTimeFormat("ru").format(
     minutes < 60 ? -minutes : -Math.floor(minutes / 60),
@@ -103,7 +105,7 @@ export async function api<T = unknown>(
     )
       location.replace("/login");
     const msg = await r.json().catch(() => null);
-    throw Error(msg?.error?.message || "Не удалось выполнить запрос.");
+    throw Error(msg?.error?.message || ru.failed);
   }
   if (r.headers.has("content-disposition")) {
     const url = URL.createObjectURL(await r.blob()),
@@ -161,7 +163,7 @@ function Dialog({ modal, close }: { modal: Modal; close: () => void }) {
       <div className="stack">
         <div className="dialog-head">
           <h2 id="dialogTitle">{modal.title}</h2>
-          <Icon title="Закрыть" onClick={close}>
+          <Icon title={ru.close} onClick={close}>
             <X />
           </Icon>
         </div>
@@ -196,7 +198,7 @@ export function Provider({ children }: { children: ReactNode }) {
       message(
         e instanceof Error && !(e instanceof TypeError)
           ? e.message
-          : "Нет подключения к серверу. Попробуйте снова.",
+          : ru.offlineRetry,
       );
     } finally {
       start(false);
@@ -205,12 +207,12 @@ export function Provider({ children }: { children: ReactNode }) {
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      message("Скопировано");
+      message(ru.copied);
     } catch {
       show(
-        "Не удалось скопировать",
+        ru.copyFailed,
         <>
-          <p>Выделите текст и скопируйте вручную.</p>
+          <p>{ru.selectManually}</p>
           <textarea readOnly onFocus={(e) => e.target.select()} value={text} />
         </>,
       );
@@ -224,19 +226,19 @@ export function Provider({ children }: { children: ReactNode }) {
         <p>{text}</p>
         <div className="dialog-actions">
           <button className="btn ghost" onClick={close}>
-            Отмена
+            {ru.cancel}
           </button>
           <Button
             className="btn danger"
             onClick={() =>
               run(async () => {
-                await fn();
+                const invalidate = await fn();
                 close();
-                refresh();
+                if (invalidate !== false) refresh();
               })
             }
           >
-            Подтвердить
+            {ru.confirm}
           </Button>
         </div>
       </>,
@@ -286,10 +288,7 @@ export function useLoad<T>(path: string | null, delay = 0) {
             if (!ctrl.signal.aborted)
               set({
                 path,
-                error:
-                  e instanceof TypeError
-                    ? "Нет подключения к серверу."
-                    : e.message,
+                error: e instanceof TypeError ? ru.offline : e.message,
               });
           }),
       delay,
@@ -309,11 +308,11 @@ export function Wait({ error }: { error?: string }) {
     <div className="alert error" role="alert">
       {error}
       <button className="link" onClick={refresh}>
-        Повторить
+        {ru.retry}
       </button>
     </div>
   ) : (
-    <div aria-label="Загрузка" className="grid">
+    <div aria-label={ru.loading} className="grid">
       {[1, 2, 3].map((i) => (
         <div key={i} className="skeleton" />
       ))}
@@ -369,7 +368,7 @@ export function Field({
         />
         {secret && (
           <Icon
-            title={shown ? "Скрыть пароль" : "Показать пароль"}
+            title={shown ? ru.hide : ru.reveal}
             aria-pressed={shown}
             onClick={() => toggle(!shown)}
           >
@@ -393,7 +392,7 @@ export function Theme() {
   );
   return (
     <Icon
-      title="Переключить тему"
+      title={ru.theme}
       aria-pressed={light}
       onClick={() => {
         const t = light ? "dark" : "light";
@@ -458,7 +457,9 @@ export function Pager({
   return (
     <div className="pagination">
       <span>
-        Показано {data.items.length} из {data.total}
+        {ru.shown}
+        {data.items.length}
+        {ru.of} {data.total}
       </span>
       <div className="row">
         <button
@@ -466,7 +467,7 @@ export function Pager({
           disabled={data.page === 1}
           onClick={() => change(data.page - 1)}
         >
-          Назад
+          {ru.previous}
         </button>
         <span className="badge">{data.page}</span>
         <button
@@ -474,7 +475,7 @@ export function Pager({
           disabled={data.page >= data.totalPages}
           onClick={() => change(data.page + 1)}
         >
-          Вперёд
+          {ru.next}
         </button>
       </div>
     </div>
@@ -523,6 +524,6 @@ export function Table({
       </table>
     </div>
   ) : (
-    <Empty text="Нет записей" />
+    <Empty text={ru.noRows} />
   );
 }

@@ -1,3 +1,4 @@
+import { ru } from "../messages/ru";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db, type Tx } from "./db";
@@ -136,8 +137,7 @@ export async function save(
     .strict()
     .extend({ password: z.string().optional() })
     .parse(body);
-  if (b.password && /[\r\n]/.test(b.password))
-    check(false, 400, "Пароль не должен содержать переносы строк.");
+  if (b.password && /[\r\n]/.test(b.password)) check(false, 400, ru.lineBreak);
   const schema = old
     ? card.extend({ password: card.shape.password.optional() })
     : card;
@@ -370,7 +370,7 @@ export const servers: Routes = {
   "POST servers/:id/restore": (c) => trash(c, true),
   "DELETE servers/:id/permanent": async (c) => {
     const s = await c.t.server.findUniqueOrThrow({ where: { id: c.id } });
-    check(s.deletedAt, 409, "Сначала переместите сервер в корзину.");
+    check(s.deletedAt, 409, ru.trashFirst);
     await purge(c.t, { id: c.id, deletedAt: { not: null } }, c);
   },
   "GET trash": (c) => list(c, true),
@@ -432,9 +432,7 @@ for (const group of ["folder", "tag"] as const) {
       check(
         !found || found.id === old?.id,
         409,
-        group === "folder"
-          ? "Папка с таким названием уже есть."
-          : "Тег с таким названием уже есть.",
+        group === "folder" ? ru.folderExists : ru.tagExists,
       );
       const row = old
         ? await table.update({ where, data: { name, nameNormalized } })

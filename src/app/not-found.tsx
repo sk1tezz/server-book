@@ -1,11 +1,12 @@
+import { ru } from "../messages/ru";
 export default function NotFound() {
   return (
     <main className="auth">
       <div className="auth-card stack">
         <h1>404</h1>
-        <p>Страница не найдена</p>
+        <p>{ru.missing}</p>
         <a className="btn primary" href="/">
-          К серверам
+          {ru.backToServers}
         </a>
       </div>
     </main>

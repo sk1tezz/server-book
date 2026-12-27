@@ -1,4 +1,6 @@
 "use client";
+import { ru } from "../messages/ru";
+
 import { useState, useEffect } from "react";
 import { Download, Shield, MessageCircle, KeyRound, Plus } from "lucide-react";
 import {
@@ -21,16 +23,16 @@ function NewPassword({ invite = false }: { invite?: boolean }) {
   return (
     <>
       <Field
-        label={invite ? "Пароль" : "Новый пароль"}
+        label={invite ? ru.password : ru.newPassword}
         minLength={12}
         maxLength={128}
         name={invite ? "password" : "newPassword"}
         type="password"
         autoComplete="new-password"
-        hint="Минимум 12 символов"
+        hint={ru.minimum}
       />
       <Field
-        label="Повторите пароль"
+        label={ru.repeatPassword}
         type="password"
         name={invite ? "passwordConfirm" : "newPasswordConfirm"}
         autoComplete="new-password"
@@ -40,7 +42,7 @@ function NewPassword({ invite = false }: { invite?: boolean }) {
 }
 const credentials = (
   <Field
-    label="Логин"
+    label={ru.login}
     name="login"
     minLength={3}
     maxLength={64}
@@ -68,12 +70,12 @@ export function Entry({ path }: { path: string }) {
     }
   }, [wait]);
   const title = invite
-    ? "Приглашение в ServerBook"
+    ? ru.invited
     : reset
-      ? "Сброс пароля"
+      ? ru.reset
       : method
-        ? "Подтверждение входа"
-        : "Вход в аккаунт";
+        ? ru.verify
+        : ru.signIn;
   const invalid =
     (invite && data && !data.valid) ||
     (reset && !new URLSearchParams(location.search).get("token"));
@@ -81,7 +83,7 @@ export function Entry({ path }: { path: string }) {
     <>
       <div className="auth-theme">
         <a href="/" className="btn ghost">
-          К серверам
+          {ru.backToServers}
         </a>
         <Theme />
       </div>
@@ -91,23 +93,19 @@ export function Entry({ path }: { path: string }) {
           <h1>{title}</h1>
           <p className="intro">
             {invite
-              ? "Создайте аккаунт участника команды."
+              ? ru.joinHelp
               : reset
-                ? "Установите новый пароль аккаунта."
+                ? ru.resetHelp
                 : method
-                  ? "Вход в аккаунт " + name
-                  : "Доступы к серверам — в одном месте"}
+                  ? ru.signingIn + name
+                  : ru.motto}
           </p>
           {invalid ? (
-            <p className="alert error">
-              Ссылка недействительна или истекла. Обратитесь к администратору.
-            </p>
+            <p className="alert error">{ru.invalidLink}</p>
           ) : invite && !data ? (
             <Wait error={error} />
           ) : done ? (
-            <p className="alert success">
-              Пароль изменён. Войдите с новым паролем.
-            </p>
+            <p className="alert success">{ru.resetDone}</p>
           ) : (
             <form
               className="stack"
@@ -152,7 +150,7 @@ export function Entry({ path }: { path: string }) {
                     setError(
                       e instanceof Error && !(e instanceof TypeError)
                         ? e.message
-                        : "Не удалось подключиться к серверу.",
+                        : ru.offlineError,
                     );
                   }
                 });
@@ -177,7 +175,7 @@ export function Entry({ path }: { path: string }) {
                             setError("");
                           }}
                         >
-                          {m === "totp" ? "Приложение" : "Telegram"}
+                          {m === "totp" ? ru.app : "Telegram"}
                         </button>
                       ))}
                     </div>
@@ -191,22 +189,20 @@ export function Entry({ path }: { path: string }) {
                         run(async () => {
                           await api("auth/2fa/telegram/send", {});
                           setWait(30);
-                        }, "Код отправлен")
+                        }, ru.sent)
                       }
                     >
-                      {wait
-                        ? "Повторить через " + wait + " с"
-                        : "Отправить код"}
+                      {wait ? ru.retryIn + wait + ru.seconds : ru.sendCode}
                     </Button>
                   )}
                   <Field
                     name="code"
                     label={
                       method === "totp"
-                        ? "Код из приложения"
+                        ? ru.totpCode
                         : method === "telegram"
-                          ? "Код из Telegram"
-                          : "Резервный код"
+                          ? ru.telegramCode
+                          : ru.backupCode
                     }
                     autoComplete="one-time-code"
                     placeholder={
@@ -223,10 +219,10 @@ export function Entry({ path }: { path: string }) {
                     <NewPassword invite={invite} />
                   ) : (
                     <Field
-                      label="Пароль"
+                      label={ru.password}
                       type="password"
                       name="password"
-                      placeholder="Введите пароль"
+                      placeholder={ru.enterPassword}
                       autoComplete="current-password"
                       aria-invalid={!!err}
                       aria-describedby={err ? "entry-error" : undefined}
@@ -236,14 +232,14 @@ export function Entry({ path }: { path: string }) {
               )}
               <Button>
                 {busy
-                  ? "Подождите…"
+                  ? ru.wait
                   : invite
-                    ? "Создать аккаунт"
+                    ? ru.register
                     : reset
-                      ? "Сохранить пароль"
+                      ? ru.savePassword
                       : method
-                        ? "Подтвердить"
-                        : "Войти"}
+                        ? ru.confirm
+                        : ru.submit}
               </Button>
               {method && (
                 <button
@@ -253,9 +249,7 @@ export function Entry({ path }: { path: string }) {
                     setMethod(method === "recovery" ? methods[0] : "recovery")
                   }
                 >
-                  {method === "recovery"
-                    ? "Другой способ"
-                    : "Использовать резервный код"}
+                  {method === "recovery" ? ru.otherMethod : ru.useRecovery}
                 </button>
               )}
             </form>
@@ -263,13 +257,13 @@ export function Entry({ path }: { path: string }) {
           <div className="foot">
             {method || invite || reset ? (
               <a href="/login" className="link">
-                Назад ко входу
+                {ru.backLogin}
               </a>
             ) : (
               <>
-                Нет аккаунта? Попросите администратора пригласить вас.
+                {ru.needInvite}
                 <br />
-                Забыли пароль? Обратитесь к администратору.
+                {ru.forgot}
               </>
             )}
           </div>
@@ -290,7 +284,7 @@ export function Logout() {
         })
       }
     >
-      Выйти
+      {ru.logout}
     </Button>
   );
 }
@@ -307,24 +301,24 @@ function useFactors() {
       if (result?.recoveryCodes) {
         const list = result.recoveryCodes;
         show(
-          "Резервные коды",
+          ru.recoveryCodes,
           <>
-            <p>Каждый код одноразовый. Сохраните их сейчас в надёжном месте.</p>
+            <p>{ru.saveCodes}</p>
             <div className="codes mono">
               {list.map((code) => (
                 <span key={code}>{code}</span>
               ))}
             </div>
             <button className="btn" onClick={() => copy(list.join("\n"))}>
-              Скопировать коды
+              {ru.copyCodes}
             </button>
             <button className="btn primary" onClick={close}>
-              Готово
+              {ru.done}
             </button>
           </>,
         );
       }
-    }, "Настройки обновлены");
+    }, ru.settingsSaved);
   }
   function password(path: string, title: string) {
     show(
@@ -336,8 +330,8 @@ function useFactors() {
           void submit(path, Object.fromEntries(new FormData(e.currentTarget)));
         }}
       >
-        <Field label="Текущий пароль" name="password" type="password" />
-        <Button>Подтвердить</Button>
+        <Field label={ru.currentPassword} name="password" type="password" />
+        <Button>{ru.confirm}</Button>
       </form>,
     );
   }
@@ -368,19 +362,14 @@ export function Setup({ telegram = false }: { telegram?: boolean }) {
             if (active) set(r);
           })
           .catch((e) => {
-            if (active)
-              fail(
-                e instanceof TypeError
-                  ? "Нет подключения к серверу."
-                  : e.message,
-              );
+            if (active) fail(e instanceof TypeError ? ru.offline : e.message);
           }),
       50,
     );
     const timer = setTimeout(() => {
       if (active) {
         set(undefined);
-        fail("Время настройки истекло.");
+        fail(ru.setupExpired);
       }
     }, 600000);
     return () => {
@@ -418,7 +407,7 @@ export function Setup({ telegram = false }: { telegram?: boolean }) {
             retry(attempt + 1);
           }}
         >
-          Повторить
+          {ru.retry}
         </button>
       </>
     );
@@ -426,19 +415,16 @@ export function Setup({ telegram = false }: { telegram?: boolean }) {
   if (telegram)
     return (
       <>
-        <p>
-          Откройте чат и нажмите «Запустить». После привязки включите коды в
-          профиле.
-        </p>
+        <p>{ru.telegramHelp}</p>
         <a
           className="btn primary"
           href={result.deepLink}
           rel="noreferrer"
           target="_blank"
         >
-          Открыть Telegram
+          {ru.openTelegram}
         </a>
-        <p>Ожидаем подключения…</p>
+        <p>{ru.waiting}</p>
       </>
     );
   return (
@@ -452,24 +438,21 @@ export function Setup({ telegram = false }: { telegram?: boolean }) {
         );
       }}
     >
-      <p>
-        Отсканируйте QR-код в приложении-аутентификаторе или введите ключ
-        вручную.
-      </p>
+      <p>{ru.scanQR}</p>
       <img
         className="mx-auto"
         width={200}
         src={result.qrDataUrl}
-        alt="QR-код для приложения"
+        alt={ru.qrAlt}
       />
       <code>{result.secret}</code>
       <Field
-        label="Код из приложения"
+        label={ru.totpCode}
         name="code"
         inputMode="numeric"
         pattern="[0-9]{6}"
       />
-      <Button>Включить</Button>
+      <Button>{ru.enable}</Button>
     </form>
   );
 }
@@ -479,30 +462,29 @@ export function Profile() {
     { password, submit } = useFactors();
   return (
     <>
-      <Heading
-        title="Профиль и безопасность"
-        desc="Управляйте аккаунтом и защитой доступа."
-      />
+      <Heading title={ru.profile} desc={ru.securityHelp} />
       <div className="stack">
         <section className="panel stack">
-          <h2>Аккаунт</h2>
+          <h2>{ru.account}</h2>
           <div className="row">
             <span className="avatar">{u.login[0].toUpperCase()}</span>
             <div className="grow">
               <b>{u.login}</b>
               <p className="small secondary">
-                {u.isAdmin ? "Администратор" : "Участник"}
+                {u.isAdmin ? ru.admin : ru.member}
               </p>
             </div>
-            <small>Создан {date(u.createdAt)}</small>
+            <small>
+              {ru.created} {date(u.createdAt)}
+            </small>
             <button
               className="btn"
               disabled={!install}
-              title={install ? "" : "Установка недоступна в этом браузере"}
+              title={install ? "" : ru.installUnavailable}
               onClick={install}
             >
               <Download />
-              Установить приложение
+              {ru.install}
             </button>
           </div>
         </section>
@@ -514,56 +496,53 @@ export function Profile() {
             void run(async () => {
               await api("auth/password", Object.fromEntries(new FormData(f)));
               f.reset();
-            }, "Пароль изменён");
+            }, ru.passwordSaved);
           }}
         >
-          <h2>Смена пароля</h2>
+          <h2>{ru.passwordChange}</h2>
           <Field
-            label="Текущий пароль"
+            label={ru.currentPassword}
             type="password"
             name="currentPassword"
           />
           <NewPassword />
           <div>
-            <Button>Сменить пароль</Button>
+            <Button>{ru.changePassword}</Button>
           </div>
         </form>
         <section className="panel">
-          <h2>Двухфакторная аутентификация</h2>
+          <h2>{ru.factors}</h2>
           <div className="listrow">
             <Shield />
             <div className="grow">
-              Приложение-аутентификатор
+              {ru.authenticator}
               <p className="small secondary">
-                {u.totpEnabled ? "TOTP · Включено" : "Выключено"}
+                {u.totpEnabled ? ru.totpOn : ru.off}
               </p>
             </div>
             {u.totpEnabled ? (
               <button
                 className="btn danger"
-                onClick={() => password("totp/disable", "Выключить TOTP")}
+                onClick={() => password("totp/disable", ru.disableTotp)}
               >
-                Выключить
+                {ru.disable}
               </button>
             ) : (
-              <button
-                className="btn"
-                onClick={() => show("Настройка 2FA", <Setup />)}
-              >
-                Настроить
+              <button className="btn" onClick={() => show(ru.setup, <Setup />)}>
+                {ru.configure}
               </button>
             )}
           </div>
           <div className="listrow">
             <MessageCircle />
             <div className="grow">
-              Коды в Telegram
+              {ru.telegramCodes}
               <p className="secondary small">
                 {!u.telegramAvailable
-                  ? "Telegram-коды не настроены администратором"
+                  ? ru.telegramMissing
                   : u.telegramLinked
-                    ? u.telegramUsername || "Подключён"
-                    : "Не подключено"}
+                    ? u.telegramUsername || ru.linked
+                    : ru.unlinked}
               </p>
             </div>
             {u.telegramLinked ? (
@@ -574,50 +553,48 @@ export function Profile() {
                   onClick={() =>
                     u.telegramEnabled
                       ? ask(
-                          "Выключить коды?",
-                          "Вход по Telegram станет недоступен.",
+                          ru.disableCodesQuestion,
+                          ru.telegramUnavailable,
                           () => api("me/2fa/telegram/disable", {}),
                         )
                       : submit("telegram/enable")
                   }
                 >
-                  {u.telegramEnabled ? "Выключить" : "Включить"}
+                  {u.telegramEnabled ? ru.disable : ru.enable}
                 </button>
                 <button
                   className="btn danger"
-                  onClick={() =>
-                    password("telegram/unlink", "Отвязать Telegram")
-                  }
+                  onClick={() => password("telegram/unlink", ru.unlinkTelegram)}
                 >
-                  Отвязать
+                  {ru.unlink}
                 </button>
               </>
             ) : (
               <button
                 className="btn"
                 disabled={!u.telegramAvailable}
-                onClick={() => show("Подключить Telegram", <Setup telegram />)}
+                onClick={() => show(ru.connectTelegram, <Setup telegram />)}
               >
-                Подключить Telegram
+                {ru.connectTelegram}
               </button>
             )}
           </div>
           <div className="listrow">
             <KeyRound />
             <div className="grow">
-              Резервные коды
+              {ru.recoveryCodes}
               <p className="secondary small">
-                Осталось {u.recoveryRemaining} из 10
+                {ru.remaining}
+                {u.recoveryRemaining}
+                {ru.ofTen}
               </p>
             </div>
             <button
               className="btn"
               disabled={!u.totpEnabled && !u.telegramEnabled}
-              onClick={() =>
-                password("recovery/regenerate", "Заменить резервные коды")
-              }
+              onClick={() => password("recovery/regenerate", ru.replaceCodes)}
             >
-              Сгенерировать новые
+              {ru.regenerate}
             </button>
           </div>
         </section>
@@ -648,41 +625,40 @@ export function Users() {
       );
       refresh();
       show(
-        "Одноразовая ссылка",
+        ru.singleUse,
         <>
-          <p>Действует до {date(expiresAt)}</p>
+          <p>
+            {ru.until} {date(expiresAt)}
+          </p>
           <input readOnly value={url} onFocus={(e) => e.target.select()} />
           <button className="btn primary" onClick={() => copy(url)}>
-            Скопировать ссылку
+            {ru.copyLink}
           </button>
         </>,
       );
     });
   }
   const statuses: Record<string, string> = {
-    pending: "Ожидает",
-    accepted: "Принято",
-    revoked: "Отозвано",
-    expired: "Истекло",
+    pending: ru.pending,
+    accepted: ru.accepted,
+    revoked: ru.revoked,
+    expired: ru.expired,
   };
   return (
     <>
-      <Heading
-        title="Пользователи и приглашения"
-        desc="Управление доступом к командному блокноту."
-      >
+      <Heading title={ru.management} desc={ru.accessHelp}>
         <Button onClick={() => link("admin/invites")}>
           <Plus />
-          Создать приглашение
+          {ru.createInvite}
         </Button>
       </Heading>
       <section className="panel stack">
         <div className="tabs">
           <button className={!tab ? "active" : ""} onClick={() => set(false)}>
-            Пользователи
+            {ru.users}
           </button>
           <button className={tab ? "active" : ""} onClick={() => set(true)}>
-            Приглашения
+            {ru.invites}
           </button>
         </div>
         {!users.data || !invites.data ? (
@@ -690,11 +666,11 @@ export function Users() {
         ) : tab ? (
           <Table
             headers={[
-              "Создано",
-              "Статус",
-              "Действует до",
-              "Принял",
-              "Действия",
+              ru.createdAt,
+              ru.status,
+              ru.until,
+              ru.acceptedBy,
+              ru.actions,
             ]}
             rows={invites.data.map((i) => [
               date(i.createdAt),
@@ -706,14 +682,12 @@ export function Users() {
                   key={i.id}
                   className="btn danger"
                   onClick={() =>
-                    ask(
-                      "Отозвать приглашение?",
-                      "Ссылка перестанет действовать.",
-                      () => api("admin/invites/" + i.id, {}, "DELETE"),
+                    ask(ru.revokeQuestion, ru.revokeWarning, () =>
+                      api("admin/invites/" + i.id, {}, "DELETE"),
                     )
                   }
                 >
-                  Отозвать
+                  {ru.revoke}
                 </button>
               ) : (
                 "—"
@@ -723,21 +697,21 @@ export function Users() {
         ) : (
           <Table
             headers={[
-              "Логин",
-              "Роль",
+              ru.login,
+              ru.role,
               "2FA",
-              "Создан",
-              "Последний вход",
-              "Действия",
+              ru.created,
+              ru.lastLogin,
+              ru.actions,
             ]}
             rows={users.data.map((u) => {
               const path = "admin/users/" + u.id;
               return [
                 u.login,
-                u.isAdmin ? "Администратор" : "Участник",
+                u.isAdmin ? ru.admin : ru.member,
                 [u.totpEnabled && "TOTP", u.telegramEnabled && "Telegram"]
                   .filter(Boolean)
-                  .join(", ") || "Выключено",
+                  .join(", ") || ru.off,
                 date(u.createdAt),
                 date(u.lastLoginAt),
                 <button
@@ -751,38 +725,37 @@ export function Users() {
                           className="btn"
                           onClick={() => link(path + "/password-reset-link")}
                         >
-                          Ссылка для сброса пароля
+                          {ru.resetLink}
                         </button>
                         <button
                           className="btn"
                           onClick={() =>
-                            ask("Сбросить 2FA?", u.login, () =>
+                            ask(ru.resetFactorQuestion, u.login, () =>
                               api(path + "/reset-2fa", {}),
                             )
                           }
                         >
-                          Сбросить 2FA
+                          {ru.resetFactor}
                         </button>
                         {!u.isAdmin && (
                           <button
                             className="btn danger"
                             onClick={() =>
                               ask(
-                                "Удалить пользователя?",
-                                u.login +
-                                  " потеряет доступ. Карточки останутся.",
+                                ru.deleteUserQuestion,
+                                u.login + ru.lostAccess,
                                 () => api(path, {}, "DELETE"),
                               )
                             }
                           >
-                            Удалить пользователя
+                            {ru.deleteUser}
                           </button>
                         )}
                       </>,
                     )
                   }
                 >
-                  Действия
+                  {ru.actions}
                 </button>,
               ];
             })}

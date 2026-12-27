@@ -1,7 +1,8 @@
+import { ru } from "../messages/ru";
 import "./globals.css";
 export const metadata = {
   title: "ServerBook",
-  description: "Командный блокнот доступов к серверам",
+  description: ru.subtitle,
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icons/favicon.svg", apple: "/icons/apple-touch-icon.png" },
 };

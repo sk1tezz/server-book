@@ -1,3 +1,4 @@
+import { ru } from "../messages/ru";
 import { z } from "zod";
 import type { User } from "@prisma/client";
 import argon2 from "argon2";
@@ -63,14 +64,14 @@ export async function confirm(c: Context, p: unknown) {
   check(
     typeof p === "string" && (await matches(c.user.passwordHash, p)),
     400,
-    "Неверный текущий пароль.",
+    ru.incorrectPassword,
   );
 }
 async function change(c: Context, reset: boolean) {
   const { newPassword, newPasswordConfirm } = z
     .object({ newPassword: password, newPasswordConfirm: z.string() })
     .parse(c.body);
-  check(newPassword === newPasswordConfirm, 400, "Пароли не совпадают.");
+  check(newPassword === newPasswordConfirm, 400, ru.mismatch);
   let user = c.user;
   if (reset) {
     limit("reset" + c.ip, 10);
@@ -78,11 +79,7 @@ async function change(c: Context, reset: boolean) {
       where: { tokenHash: digest(token.parse(c.body.token)) },
       include: { user: true },
     });
-    check(
-      r && !r.usedAt && r.expiresAt > new Date(),
-      410,
-      "Ссылка недействительна или истекла.",
-    );
+    check(r && !r.usedAt && r.expiresAt > new Date(), 410, ru.linkExpired);
     user = r.user;
   } else await confirm(c, c.body.currentPassword);
   const userId = user.id;
@@ -127,15 +124,15 @@ export const auth: Routes = {
   "POST auth/login": async (c) => {
     const loginName =
       typeof c.body.login === "string" ? c.body.login.trim().slice(0, 65) : "";
-    const loginNormalized = normalize(loginName),
+    const loginNormalized = account.safeParse(loginName).success
+        ? normalize(loginName)
+        : "",
       key = "login" + c.ip + ":" + loginNormalized;
     limit(key, 10, 900);
     const u = await c.t.user.findUnique({ where: { loginNormalized } });
     const p = typeof c.body.password === "string" ? c.body.password : "";
-    const ok = await matches(
-      u?.passwordHash ?? (await (dummy ??= hash(randomToken()))),
-      p,
-    );
+    const fallback = await (dummy ??= hash(randomToken()));
+    const ok = await matches(u?.passwordHash ?? fallback, p);
     if (!u || !ok) {
       const attempt = loginName.slice(0, 64).replaceAll("\0", "");
       await audit(
@@ -146,7 +143,7 @@ export const auth: Routes = {
         { login: attempt },
         { id: "", login: attempt },
       );
-      return new Problem(401, "Неверный логин или пароль.");
+      return new Problem(401, ru.wrongCredentials);
     }
     limits.delete(key);
     if (argon2.needsRehash(u.passwordHash, options))
@@ -195,16 +192,16 @@ export const auth: Routes = {
   "POST invites/:id/accept": async (c) => {
     limit("accept" + c.ip, 10);
     const { i, reason } = await invite(c);
-    check(i && !reason, 410, "Приглашение недействительно или истекло.");
+    check(i && !reason, 410, ru.inviteInvalid);
     const b = z
       .object({ login: account, password, passwordConfirm: z.string() })
       .parse(c.body);
-    check(b.password === b.passwordConfirm, 400, "Пароли не совпадают.");
+    check(b.password === b.passwordConfirm, 400, ru.mismatch);
     const loginNormalized = normalize(b.login);
     check(
       !(await c.t.user.findUnique({ where: { loginNormalized } })),
       409,
-      "Логин уже занят.",
+      ru.loginTaken,
     );
     const u = await c.t.user.create({
       data: {
@@ -267,7 +264,7 @@ export const auth: Routes = {
         expiresAt,
       },
     });
-    await audit(c, "admin.invite.created", id, "Приглашение", {
+    await audit(c, "admin.invite.created", id, ru.invite, {
       inviteId: id,
       expiresAt: expiresAt.toISOString(),
     });
@@ -284,8 +281,8 @@ export const auth: Routes = {
       },
       data: { revokedAt: new Date() },
     });
-    check(r.count, 409, "Ссылка уже не действует.");
-    await audit(c, "admin.invite.revoked", c.id, "Приглашение", {
+    check(r.count, 409, ru.expiredLink);
+    await audit(c, "admin.invite.revoked", c.id, ru.invite, {
       inviteId: c.id,
     });
   },
@@ -317,7 +314,7 @@ async function admin(c: Context, action: string) {
         u.id !== c.user.id &&
         u.loginNormalized !== normalize(process.env.ADMIN_LOGIN!),
       403,
-      "Нельзя удалить администратора.",
+      ru.protectAdmin,
     );
     await t.invite.updateMany({
       where: { createdByUserId: userId, acceptedAt: null },

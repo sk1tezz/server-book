@@ -1,3 +1,4 @@
+import { ru } from "../messages/ru";
 import {
   createCipheriv,
   createDecipheriv,
@@ -27,7 +28,7 @@ export function setting(k: string) {
 export function decodeKey(value = setting("ENCRYPTION_KEY")) {
   const k = Buffer.from(value, "base64");
   if (k.length !== 32 || k.toString("base64") !== value)
-    throw new Error("ENCRYPTION_KEY должен содержать 32 байта в base64");
+    throw new Error(ru.invalidKey);
   return k;
 }
 const aad = "serverbook:field:v1";

@@ -1,3 +1,4 @@
+import { ru } from "../messages/ru";
 import { z } from "zod";
 import { db } from "./db";
 import { account, normalize, password } from "../lib/input";
@@ -35,7 +36,7 @@ export async function bootstrap(
     .safeParse({ ...process.env, ADMIN_LOGIN: name });
   if (!config.success)
     throw Error(
-      "Проверьте " + config.error.issues.map((i) => i.path[0]).join(", "),
+      ru.check + config.error.issues.map((i) => i.path[0]).join(", "),
     );
   const login = config.data.ADMIN_LOGIN,
     loginNormalized = normalize(login);
@@ -43,7 +44,7 @@ export async function bootstrap(
     const found = await t.user.findUnique({ where: { loginNormalized } });
     const p = reset ?? (!found ? setting("ADMIN_INITIAL_PASSWORD") : "");
     if ((!found || reset !== undefined) && !password.safeParse(p).success)
-      throw Error("ADMIN_INITIAL_PASSWORD должен содержать 12–128 символов");
+      throw Error(ru.adminPassword);
     await t.user.updateMany({
       where: { isAdmin: true },
       data: { isAdmin: false },

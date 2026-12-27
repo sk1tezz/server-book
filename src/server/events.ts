@@ -1,3 +1,4 @@
+import { ru } from "../messages/ru";
 import { Prisma, type Audit } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -62,14 +63,11 @@ async function feed(
     const details = r.details as Prisma.JsonObject;
     const title =
       r.action === "data.imported"
-        ? "Импорт данных · добавлено " +
-          details.added +
-          ", обновлено " +
-          details.updated
+        ? ru.imported + details.added + ru.updatedCount + details.updated
         : (actions[r.action] || r.action) +
           " · " +
           (details.name ?? r.subjectLabel) +
-          (details.passwordChanged ? " (пароль)" : "");
+          (details.passwordChanged ? ru.passwordFlag : "");
     return {
       ...r,
       title,
@@ -122,7 +120,7 @@ async function journal(c: Context, download = false) {
   };
   const total = await c.t.audit.count({ where });
   if (download) {
-    check(total <= 100000, 400, "Больше 100 000 событий. Сузьте период.");
+    check(total <= 100000, 400, ru.csvLimit);
     const rows = await c.t.audit.findMany({ where, orderBy });
     await audit(c, "audit.exported", undefined, "CSV", {
       filters: params,

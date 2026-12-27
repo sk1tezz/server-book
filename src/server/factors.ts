@@ -1,3 +1,4 @@
+import { ru } from "../messages/ru";
 import { generateSecret, verify } from "otplib";
 import { randomInt, createHmac } from "node:crypto";
 import qr from "qrcode";
@@ -30,7 +31,7 @@ const available = () =>
     process.env.TELEGRAM_WEBHOOK_SECRET
   );
 export async function telegram(method: string, data: object) {
-  check(available(), 409, "Telegram-коды не настроены администратором.");
+  check(available(), 409, ru.telegramNotConfigured);
   try {
     const res = await fetch(
       (process.env.TELEGRAM_API_BASE || "https://api.telegram.org") +
@@ -49,7 +50,7 @@ export async function telegram(method: string, data: object) {
     );
     if (!res.ok || !(await res.json()).ok) throw Error();
   } catch {
-    throw new Problem(502, "Telegram недоступен. Повторите позже.");
+    throw new Problem(502, ru.telegramFailed);
   }
 }
 async function recovery(c: Context) {
@@ -92,7 +93,7 @@ async function toggle(c: Context, action: string) {
     check(
       available() && u.telegramChatId && !u.telegramEnabled,
       409,
-      "Сначала подключите Telegram.",
+      ru.linkFirst,
     );
   let last = null;
   if (totp && enable) {
@@ -103,10 +104,10 @@ async function toggle(c: Context, action: string) {
         u.totpPendingExpiresAt &&
         u.totpPendingExpiresAt > new Date(),
       409,
-      "Начните настройку заново.",
+      ru.restartSetup,
     );
     last = await step(u.totpPendingSecretEncrypted, c.body.code);
-    check(last !== null, 400, "Неверный код. Попробуйте ещё раз.");
+    check(last !== null, 400, ru.wrongCode);
   }
   const updated = await c.t.user.update({
     where: { id: userId },
@@ -141,11 +142,7 @@ async function challenge(c: Context) {
     where: { tokenHash: digest(c.req.cookies.get("sb_2fa")?.value || "") },
     include: { user: true },
   });
-  check(
-    r && r.expiresAt > new Date(),
-    401,
-    "Время подтверждения истекло. Войдите заново.",
-  );
+  check(r && r.expiresAt > new Date(), 401, ru.expiredChallenge);
   c.user = r.user;
   return r;
 }
@@ -163,7 +160,7 @@ export const factors: Routes = {
     }),
   }),
   "POST me/2fa/totp/setup": async (c) => {
-    check(!c.user.totpEnabled, 409, "Способ уже включён.");
+    check(!c.user.totpEnabled, 409, ru.alreadyEnabled);
     const secret = generateSecret({ length: 20 }),
       expiresAt = after(600),
       otpauthUri =
@@ -202,11 +199,7 @@ export const factors: Routes = {
     return recovery(c);
   },
   "POST me/2fa/telegram/link": async (c) => {
-    check(
-      available() && !c.user.telegramChatId,
-      409,
-      "Telegram недоступен или уже подключён.",
-    );
+    check(available() && !c.user.telegramChatId, 409, ru.alreadyLinked);
     const value = randomToken(),
       expiresAt = after(600);
     await c.t.user.update({
@@ -230,7 +223,7 @@ export const factors: Routes = {
           process.env.TELEGRAM_WEBHOOK_SECRET!,
         ),
       403,
-      "Недостаточно прав.",
+      ru.accessDenied,
     );
     const { message: m } = z
       .object({
@@ -252,9 +245,7 @@ export const factors: Routes = {
     ) {
       const value = m.text.split(/\s+/)[1],
         chat_id = String(m.chat.id);
-      let text = value
-        ? "Ссылка недействительна или истекла"
-        : "Откройте ссылку из настроек профиля ServerBook.";
+      let text = value ? ru.tokenExpired : ru.startBot;
       const u =
         value &&
         (await c.t.user.findUnique({
@@ -275,7 +266,7 @@ export const factors: Routes = {
           },
         });
         await audit(c, "auth.2fa.telegram.linked", u.id, u.login, {}, u);
-        text = "Telegram подключён к ServerBook для " + u.login;
+        text = ru.telegramLinked + u.login;
       }
       await telegram("sendMessage", { chat_id, text });
     }
@@ -285,10 +276,10 @@ export const factors: Routes = {
     const r = await challenge(c);
     check(r.user.telegramEnabled && r.user.telegramChatId);
     if (r.telegramCodeSentAt && r.telegramCodeSentAt > after(-30))
-      throw new Problem(429, "Подождите перед повторной отправкой.", 30);
+      throw new Problem(429, ru.cooldown, 30);
     limit("send" + r.id, 5, 900);
     if (r.telegramCodeSends >= 5)
-      throw new Problem(429, "Слишком много запросов.", 900);
+      throw new Problem(429, ru.tooManyRequests, 900);
     const code = String(randomInt(1000000)).padStart(6, "0");
     await c.t.challenge.update({
       where: { id: r.id },
@@ -302,7 +293,7 @@ export const factors: Routes = {
     });
     await telegram("sendMessage", {
       chat_id: r.user.telegramChatId,
-      text: "Код для входа в ServerBook: " + code + ". Никому не сообщайте.",
+      text: ru.loginCode + code + ru.doNotShare,
     });
     return { sent: true, cooldownSeconds: 30, expiresInSeconds: 300 };
   },
@@ -363,7 +354,7 @@ export const factors: Routes = {
           telegramCodeAttempts: { increment: method === "telegram" ? 1 : 0 },
         },
       });
-    if (!ok) return new Problem(401, "Неверный код. Попробуйте ещё раз.");
+    if (!ok) return new Problem(401, ru.wrongCode);
     return login(c, u);
   },
 };

@@ -1,4 +1,6 @@
 "use client";
+import { ru } from "../messages/ru";
+
 import { useState, useRef } from "react";
 import { api, Button, Field, Heading, useUI } from "./ui";
 type Preview = {
@@ -32,7 +34,7 @@ export function Transfer() {
   }
   return (
     <>
-      <Heading title="Данные" desc="Экспорт и импорт резервной копии." />
+      <Heading title={ru.data} desc={ru.dataHelp} />
       <div className="pair">
         <form
           className="panel stack"
@@ -42,28 +44,25 @@ export function Transfer() {
             void run(async () => {
               await api("data/export", Object.fromEntries(new FormData(f)));
               f.reset();
-            }, "Экспорт готов");
+            }, ru.exported);
           }}
         >
-          <h2>Экспорт</h2>
-          <p>
-            Активные серверы, папки и теги в зашифрованном JSON. Без парольной
-            фразы файл нельзя восстановить.
-          </p>
+          <h2>{ru.exportTitle}</h2>
+          <p>{ru.exportHelp}</p>
           <Field
-            label="Парольная фраза"
+            label={ru.passphrase}
             name="passphrase"
             type="password"
             minLength={8}
             maxLength={128}
-            hint="От 8 до 128 символов"
+            hint={ru.phraseLength}
           />
           <Field
-            label="Повторите фразу"
+            label={ru.repeatPhrase}
             type="password"
             name="passphraseConfirm"
           />
-          <Button>Скачать JSON</Button>
+          <Button>{ru.downloadJSON}</Button>
         </form>
         <form
           ref={form}
@@ -78,7 +77,7 @@ export function Transfer() {
             });
           }}
         >
-          <h2>Импорт</h2>
+          <h2>{ru.importTitle}</h2>
           <label
             className="dropzone"
             onDragOver={(e) => e.preventDefault()}
@@ -87,15 +86,16 @@ export function Transfer() {
               pick(e.dataTransfer.files[0]);
             }}
           >
-            {file?.name || "Перетащите JSON или выберите файл до 10 МБ"}
+            {file?.name || ru.dropFile}
             <input
               type="file"
+              className="sr-only"
               accept="application/json"
               onChange={(e) => pick(e.target.files?.[0])}
             />
           </label>
           <Field
-            label="Парольная фраза"
+            label={ru.passphrase}
             name="passphrase"
             type="password"
             minLength={8}
@@ -103,16 +103,20 @@ export function Transfer() {
             onChange={() => view(undefined)}
           />
           <Button disabled={!file} className="btn">
-            {busy ? "Подождите…" : "Проверить файл"}
+            {busy ? ru.wait : ru.previewFile}
           </Button>
           {preview && (
             <>
-              <h3>Предпросмотр</h3>
+              <h3>{ru.preview}</h3>
               <p>
-                Новых папок — {preview.folders.new}, существующих —{" "}
-                {preview.folders.existing}. Новых тегов — {preview.tags.new},
-                существующих — {preview.tags.existing}. Новых серверов —{" "}
-                {preview.servers.new}, конфликтов — {preview.servers.conflicts}.
+                {ru.newFolders}
+                {preview.folders.new}
+                {ru.oldFolders} {preview.folders.existing}
+                {ru.newTags} {preview.tags.new}
+                {ru.oldTags}
+                {preview.tags.existing}
+                {ru.newServers} {preview.servers.new}
+                {ru.conflictCount} {preview.servers.conflicts}.
               </p>
               {preview.conflicts.map((v, i) => (
                 <p className="secondary" key={i}>
@@ -120,33 +124,31 @@ export function Transfer() {
                 </p>
               ))}
               <select
-                aria-label="Конфликты"
+                aria-label={ru.conflicts}
                 value={mode}
                 onChange={(e) => choose(e.target.value)}
               >
-                <option value="skip">Пропустить совпадения</option>
-                <option value="update">Обновить совпадения</option>
+                <option value="skip">{ru.skip}</option>
+                <option value="update">{ru.update}</option>
               </select>
               <Button
                 type="button"
                 onClick={() =>
                   mode === "update"
-                    ? ask(
-                        "Импортировать данные?",
-                        "Существующие карточки будут перезаписаны, включая пароли.",
-                        commit,
-                      )
+                    ? ask(ru.importQuestion, ru.overwrite, commit)
                     : run(commit)
                 }
               >
-                Импортировать
+                {ru.importButton}
               </Button>
             </>
           )}
           {summary && (
             <p className="alert success">
-              Добавлено {summary.added}, обновлено {summary.updated}, пропущено{" "}
-              {summary.skipped}
+              {ru.added}
+              {summary.added}
+              {ru.updated} {summary.updated}
+              {ru.skipped} {summary.skipped}
             </p>
           )}
         </form>
