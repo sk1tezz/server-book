@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, it, expect } from "vitest";
+import { vi, beforeAll, afterAll, it, expect } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "../src/app/api/[...path]/route";
 import { bootstrap } from "../src/server/bootstrap";
@@ -210,4 +210,106 @@ it("round trips encrypted data with preview, skip and update", async () => {
   ).toBe(true);
   await a("servers/" + server.id, {}, "DELETE", 204);
   expect((await a("data/import/commit", form)).added).toBe(1);
+});
+
+it("links Telegram once, rejects wrong headers, enforces cooldown and verifies a mock code", async () => {
+  const secret = randomToken();
+  vi.stubEnv("TELEGRAM_BOT_TOKEN", randomToken());
+  vi.stubEnv("TELEGRAM_BOT_USERNAME", "serverbook_test");
+  vi.stubEnv("TELEGRAM_WEBHOOK_SECRET", secret);
+  let code = "";
+  vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+    const text = JSON.parse(String(init.body)).text;
+    code = text.match(/\d{6}/)?.[0] || "";
+    return Response.json({ ok: true });
+  });
+  try {
+    const link = await b("me/2fa/telegram/link", {});
+    const token = new URL(link.deepLink).searchParams.get("start");
+    async function hook(header: string) {
+      return GET(
+        new NextRequest(url + "/api/telegram/webhook", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-telegram-bot-api-secret-token": header,
+          },
+          body: JSON.stringify({
+            message: {
+              chat: { id: 123, type: "private" },
+              text: "/start " + token,
+            },
+          }),
+        }),
+      );
+    }
+    expect((await hook("invalid")).status).toBe(403);
+    expect((await hook(secret)).status).toBe(200);
+    expect((await b("me/2fa")).telegramLinked).toBe(true);
+    expect((await b("me/2fa/telegram/enable", {})).recoveryCodes).toHaveLength(
+      10,
+    );
+    await b("auth/logout", {}, "POST", 204);
+    await b("auth/login", { login: member, password: pass });
+    await b("auth/2fa/telegram/send", {});
+    await b("auth/2fa/telegram/send", {}, "POST", 429);
+    expect(code.length).toBe(6);
+    await b("auth/2fa/verify", { method: "telegram", code });
+    await b("me/2fa/telegram/disable", {}, "POST", 204);
+    await b("me/2fa/telegram/unlink", { password: pass }, "POST", 204);
+    expect((await b("me/2fa")).telegramLinked).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+it("invalidates old reset links and sessions, protects the admin and preserves history", async () => {
+  const other = client(),
+    me = await b("auth/me"),
+    id = me.user.id;
+  await other("auth/login", { login: member, password: pass });
+  const fresh = randomToken();
+  await b(
+    "auth/password",
+    { currentPassword: pass, newPassword: fresh, newPasswordConfirm: fresh },
+    "POST",
+    204,
+  );
+  await other("auth/me", undefined, "GET", 401);
+  const path = "admin/users/" + id;
+  const reset = async () =>
+    new URL(
+      (await a(path + "/password-reset-link", {}, "POST", 201)).url,
+    ).searchParams.get("token");
+  const first = await reset(),
+    second = await reset();
+  const apply = (token: string | null, status: number) =>
+    other(
+      "auth/reset-password",
+      { token, newPassword: pass, newPasswordConfirm: pass },
+      "POST",
+      status,
+    );
+  await apply(first, 410);
+  await apply(second, 204);
+  await apply(second, 410);
+  await b("auth/me", undefined, "GET", 401);
+  await a(path + "/reset-2fa", {}, "POST", 204);
+  await a("admin/users/" + (await a("auth/me")).user.id, {}, "DELETE", 403);
+  await a(path, {}, "DELETE", 204);
+  expect(await db.audit.count({ where: { actorUserId: id } })).toBeGreaterThan(
+    0,
+  );
+  const i = await a("admin/invites", {}, "POST", 201);
+  await a("admin/invites/" + i.id, {}, "DELETE", 204);
+  expect((await other("invites/" + i.url.split("/").pop())).reason).toBe(
+    "revoked",
+  );
+});
+it("changes the administrator on bootstrap and resets sessions", async () => {
+  await expect(bootstrap("another", "short")).rejects.toThrow();
+  await bootstrap("another", randomToken());
+  await a("admin/users", undefined, "GET", 403);
+  await bootstrap(login, randomToken());
+  await a("auth/me", undefined, "GET", 401);
 });
