@@ -153,3 +153,21 @@ it("enables TOTP and rejects replay, consumes one recovery code", async () => {
   expect((await b("me/2fa")).recoveryRemaining).toBe(9);
   await b("me/2fa/totp/disable", { password: pass }, "POST", 204);
 });
+it("filters events, marks notifications and protects the journal", async () => {
+  const feed = await a("notifications");
+  expect(feed.unreadCount).toBeGreaterThan(1);
+  expect(
+    feed.items.some((e: { actorLogin: string }) => e.actorLogin === login),
+  ).toBe(false);
+  await a("notifications/read-all", {});
+  expect((await a("notifications/unread-count")).unreadCount).toBe(0);
+  expect(
+    (await b("audit?category=server&period=all&pageSize=2")).items,
+  ).toHaveLength(2);
+  const data = Buffer.from(await b("audit/export.csv")).toString();
+  expect(data.startsWith("\ufeffid;created_at;")).toBe(true);
+  expect(data.includes(pass)).toBe(false);
+  await expect(
+    db.$executeRawUnsafe("DELETE FROM audit_events"),
+  ).rejects.toThrow();
+});
