@@ -453,3 +453,12 @@ for (const group of ["folder", "tag"] as const) {
     };
   }
 }
+servers["GET overview"] = async (c) => ({
+  folders: await servers["GET folders"](c),
+  tags: await servers["GET tags"](c),
+  total: await c.t.server.count({ where: { deletedAt: null } }),
+  stars: await c.t.favorite.count({
+    where: { userId: c.user.id, server: { deletedAt: null } },
+  }),
+  trash: await c.t.server.count({ where: { deletedAt: { not: null } } }),
+});

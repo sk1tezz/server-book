@@ -43,7 +43,11 @@ export function seal(value: string, key: Buffer = decodeKey(), context = aad) {
     data.toString("base64"),
   ].join(":");
 }
-export function unseal(value: string, key: Buffer = decodeKey(), context = aad) {
+export function unseal(
+  value: string,
+  key: Buffer = decodeKey(),
+  context = aad,
+) {
   const [version, iv, tag, data, ...extra] = value.split(":");
   if (
     version !== "v1" ||
@@ -64,5 +68,3 @@ export function unseal(value: string, key: Buffer = decodeKey(), context = aad) 
     cipher.final(),
   ]).toString("utf8");
 }
-
-

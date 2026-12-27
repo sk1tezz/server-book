@@ -367,4 +367,3 @@ export const factors: Routes = {
     return login(c, u);
   },
 };
-

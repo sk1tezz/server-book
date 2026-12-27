@@ -145,6 +145,10 @@ async function journal(c: Context, download = false) {
     pageSize,
     totalPages: Math.ceil(total / pageSize),
     filters: params,
+    actors: await c.t
+      .$queryRaw`SELECT DISTINCT ON (actor_user_id) actor_user_id AS id, actor_login AS login FROM audit_events WHERE actor_user_id IS NOT NULL ORDER BY actor_user_id, created_at DESC`,
+    subjects: await c.t
+      .$queryRaw`SELECT DISTINCT ON (server_id) server_id AS id, details->>'name' AS name FROM audit_events WHERE server_id IS NOT NULL AND details ? 'name' ORDER BY server_id, created_at DESC`,
   };
 }
 async function notifications(c: Context, only = false) {
