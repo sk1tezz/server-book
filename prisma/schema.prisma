@@ -1,0 +1,237 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Protocol {
+  SSH
+  RDP
+  OTHER
+}
+
+model User {
+  id                         String      @id @default(uuid()) @db.Uuid
+  createdAt                  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  login                      String      @db.VarChar(64)
+  loginNormalized            String      @unique @map("login_normalized") @db.VarChar(64)
+  passwordHash               String      @map("password_hash")
+  isAdmin                    Boolean     @default(false) @map("is_admin")
+  totpEnabled                Boolean     @default(false) @map("totp_enabled")
+  totpSecretEncrypted        String?     @map("totp_secret_encrypted")
+  totpPendingSecretEncrypted String?     @map("totp_pending_secret_encrypted")
+  totpPendingExpiresAt       DateTime?   @map("totp_pending_expires_at") @db.Timestamptz(3)
+  totpLastUsedStep           BigInt?     @map("totp_last_used_step")
+  telegramChatId             String?     @map("telegram_chat_id") @db.VarChar(32)
+  telegramUsername           String?     @map("telegram_username") @db.VarChar(64)
+  telegramEnabled            Boolean     @default(false) @map("telegram_enabled")
+  telegramLinkTokenHash      String?     @unique @map("telegram_link_token_hash") @db.VarChar(64)
+  telegramLinkExpiresAt      DateTime?   @map("telegram_link_expires_at") @db.Timestamptz(3)
+  notificationsLastReadAt    DateTime?   @map("notifications_last_read_at") @db.Timestamptz(3)
+  lastLoginAt                DateTime?   @map("last_login_at") @db.Timestamptz(3)
+  passwordChangedAt          DateTime?   @map("password_changed_at") @db.Timestamptz(3)
+  updatedAt                  DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions                   Session[]
+  challenges                 Challenge[]
+  codes                      Recovery[]
+  favorites                  Favorite[]
+  invites                    Invite[]    @relation("creator")
+  accepted                   Invite[]
+  resets                     Reset[]
+  issued                     Reset[]     @relation("creator")
+  created                    Server[]    @relation("creator")
+  edited                     Server[]    @relation("editor")
+  deleted                    Server[]    @relation("deleter")
+  folders                    Folder[]    @relation("creator")
+  tags                       Tag[]       @relation("creator")
+
+  @@index([telegramChatId])
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  ip        String?  @db.VarChar(45)
+  userAgent String?  @map("user_agent")
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Challenge {
+  id                    String    @id @default(uuid()) @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  userId                String    @map("user_id") @db.Uuid
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash             String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt             DateTime  @map("expires_at") @db.Timestamptz(3)
+  ip                    String?   @db.VarChar(45)
+  userAgent             String?   @map("user_agent")
+  attempts              Int       @default(0)
+  telegramCodeHash      String?   @map("telegram_code_hash") @db.VarChar(64)
+  telegramCodeExpiresAt DateTime? @map("telegram_code_expires_at") @db.Timestamptz(3)
+  telegramCodeAttempts  Int       @default(0) @map("telegram_code_attempts")
+  telegramCodeSentAt    DateTime? @map("telegram_code_sent_at") @db.Timestamptz(3)
+  telegramCodeSends     Int       @default(0) @map("telegram_code_sends")
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("login_challenges")
+}
+
+model Recovery {
+  id        String    @id @default(uuid()) @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("recovery_codes")
+}
+
+model Reset {
+  id              String    @id @default(uuid()) @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  userId          String    @map("user_id") @db.Uuid
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdByUserId String?   @map("created_by_user_id") @db.Uuid
+  creator         User?     @relation("creator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  tokenHash       String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt          DateTime? @map("used_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model Invite {
+  id               String    @id @default(uuid()) @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdByUserId  String?   @map("created_by_user_id") @db.Uuid
+  creator          User?     @relation("creator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  tokenHash        String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  createdByLogin   String    @map("created_by_login") @db.VarChar(64)
+  acceptedAt       DateTime? @map("accepted_at") @db.Timestamptz(3)
+  acceptedByUserId String?   @map("accepted_by_user_id") @db.Uuid
+  acceptedBy       User?     @relation(fields: [acceptedByUserId], references: [id], onDelete: SetNull)
+  acceptedLogin    String?   @map("accepted_login") @db.VarChar(64)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("invites")
+}
+
+model Folder {
+  id              String   @id @default(uuid()) @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  creator         User?    @relation("creator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  name            String   @db.VarChar(64)
+  nameNormalized  String   @unique @map("name_normalized") @db.VarChar(64)
+  servers         Server[]
+
+  @@map("folders")
+}
+
+model Tag {
+  id              String      @id @default(uuid()) @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdByUserId String?     @map("created_by_user_id") @db.Uuid
+  creator         User?       @relation("creator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  name            String      @db.VarChar(32)
+  nameNormalized  String      @unique @map("name_normalized") @db.VarChar(32)
+  servers         ServerTag[]
+
+  @@map("tags")
+}
+
+model Server {
+  id                 String      @id @default(uuid()) @db.Uuid
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdByUserId    String?     @map("created_by_user_id") @db.Uuid
+  creator            User?       @relation("creator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedAt          DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  name               String      @db.VarChar(120)
+  protocol           Protocol
+  host               String      @db.VarChar(255)
+  port               Int
+  login              String      @db.VarChar(128)
+  passwordCiphertext String      @map("password_ciphertext")
+  folderId           String?     @map("folder_id") @db.Uuid
+  folder             Folder?     @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  createdByLogin     String      @map("created_by_login") @db.VarChar(64)
+  updatedByLogin     String      @map("updated_by_login") @db.VarChar(64)
+  updatedByUserId    String?     @map("updated_by_user_id") @db.Uuid
+  editor             User?       @relation("editor", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  deletedByLogin     String?     @map("deleted_by_login") @db.VarChar(64)
+  deletedByUserId    String?     @map("deleted_by_user_id") @db.Uuid
+  deleter            User?       @relation("deleter", fields: [deletedByUserId], references: [id], onDelete: SetNull)
+  deletedAt          DateTime?   @map("deleted_at") @db.Timestamptz(3)
+  tags               ServerTag[]
+  favorites          Favorite[]
+
+  @@index([deletedAt])
+  @@index([folderId])
+  @@index([port, login])
+  @@map("servers")
+}
+
+model ServerTag {
+  serverId String @map("server_id") @db.Uuid
+  server   Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  tagId    String @map("tag_id") @db.Uuid
+  tag      Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([serverId, tagId])
+  @@index([tagId])
+  @@map("server_tags")
+}
+
+model Favorite {
+  serverId  String   @map("server_id") @db.Uuid
+  server    Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([userId, serverId])
+  @@index([userId])
+  @@index([serverId])
+  @@map("favorites")
+}
+
+model Audit {
+  id           String   @id @default(uuid()) @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  ip           String?  @db.VarChar(45)
+  userAgent    String?  @map("user_agent")
+  actorUserId  String?  @map("actor_user_id") @db.Uuid
+  actorLogin   String   @map("actor_login") @db.VarChar(64)
+  action       String   @db.VarChar(64)
+  entityType   String   @map("entity_type") @db.VarChar(16)
+  entityId     String?  @map("entity_id") @db.VarChar(64)
+  serverId     String?  @map("server_id") @db.Uuid
+  subjectLabel String   @default("") @map("subject_label") @db.VarChar(255)
+  details      Json     @default("{}")
+
+  @@index([createdAt(sort: Desc)])
+  @@index([serverId])
+  @@index([actorUserId])
+  @@index([action])
+  @@index([action, createdAt])
+  @@map("audit_events")
+}

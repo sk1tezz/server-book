@@ -1,0 +1,10 @@
+@import "tailwindcss/utilities.css" source(none);
+@source "../";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./tokens.css";
+@import "./prototype.css";
+:root {
+  --font-ui: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", monospace;
+}

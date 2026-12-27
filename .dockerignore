@@ -1,0 +1,13 @@
+.env*
+.git
+.next
+node_modules
+backups
+secrets
+tests
+docs
+design
+test-results
+playwright-report
+*.log
+*.tsbuildinfo
