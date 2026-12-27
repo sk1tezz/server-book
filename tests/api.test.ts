@@ -171,3 +171,43 @@ it("filters events, marks notifications and protects the journal", async () => {
     db.$executeRawUnsafe("DELETE FROM audit_events"),
   ).rejects.toThrow();
 });
+it("round trips encrypted data with preview, skip and update", async () => {
+  const { server } = await a(
+    "servers",
+    {
+      name: "alpha",
+      host: "db",
+      protocol: "RDP",
+      login: member,
+      password: pass,
+    },
+    "POST",
+    201,
+  );
+  const passphrase = randomToken();
+  const bytes = await b("data/export", {
+    passphrase,
+    passphraseConfirm: passphrase,
+  });
+  expect(Buffer.from(bytes).toString().includes(pass)).toBe(false);
+  const form = new FormData();
+  form.set(
+    "file",
+    new File([bytes], "backup.json", { type: "application/json" }),
+  );
+  form.set("passphrase", randomToken());
+  await a("data/import/preview", form, "POST", 422);
+  form.set("passphrase", passphrase);
+  expect((await a("data/import/preview", form)).servers.conflicts).toBe(1);
+  expect((await a("data/import/commit", form)).skipped).toBe(1);
+  await a("servers/" + server.id, { password: randomToken() }, "PATCH");
+  form.set("mode", "update");
+  await b("notifications/read-all", {});
+  expect((await a("data/import/commit", form)).updated).toBe(1);
+  expect((await b("notifications")).unreadCount).toBe(1);
+  expect(
+    (await a("servers/" + server.id + "/reveal", {})).password === pass,
+  ).toBe(true);
+  await a("servers/" + server.id, {}, "DELETE", 204);
+  expect((await a("data/import/commit", form)).added).toBe(1);
+});

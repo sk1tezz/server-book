@@ -31,7 +31,7 @@ export function decodeKey(value = setting("ENCRYPTION_KEY")) {
   return k;
 }
 const aad = "serverbook:field:v1";
-export function seal(value: string, key = decodeKey(), context = aad) {
+export function seal(value: string, key: Buffer = decodeKey(), context = aad) {
   const iv = randomBytes(12),
     cipher = createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(Buffer.from(context));
@@ -43,7 +43,7 @@ export function seal(value: string, key = decodeKey(), context = aad) {
     data.toString("base64"),
   ].join(":");
 }
-export function unseal(value: string, key = decodeKey(), context = aad) {
+export function unseal(value: string, key: Buffer = decodeKey(), context = aad) {
   const [version, iv, tag, data, ...extra] = value.split(":");
   if (
     version !== "v1" ||
@@ -64,4 +64,5 @@ export function unseal(value: string, key = decodeKey(), context = aad) {
     cipher.final(),
   ]).toString("utf8");
 }
+
 

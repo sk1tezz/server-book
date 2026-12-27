@@ -1,9 +1,10 @@
+import { data } from "@/server/data";
 import { events } from "@/server/events";
 import { servers } from "@/server/servers";
 import { router } from "@/server/api";
 import { auth } from "@/server/auth";
 import { factors } from "@/server/factors";
-const handle = router({ ...servers, ...events, ...auth, ...factors }, [
+const handle = router({ ...servers, ...events, ...data, ...auth, ...factors }, [
   "POST auth/login",
   "POST auth/reset-password",
   "GET invites/:id",
