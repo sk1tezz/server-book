@@ -1,0 +1,155 @@
+import { beforeAll, afterAll, it, expect } from "vitest";
+import { NextRequest } from "next/server";
+import { GET } from "../src/app/api/[...path]/route";
+import { bootstrap } from "../src/server/bootstrap";
+import { db } from "../src/server/db";
+import { cleanup } from "../src/server/servers";
+import { randomToken } from "../src/lib/crypto";
+import { limits } from "../src/server/api";
+import { generate } from "otplib";
+const url = process.env.APP_URL!,
+  login = process.env.ADMIN_LOGIN!,
+  password = process.env.ADMIN_INITIAL_PASSWORD!;
+async function clean() {
+  if (!new URL(process.env.DATABASE_URL!).pathname.endsWith("_test"))
+    throw Error("Требуется БД с суффиксом _test");
+  await db.$executeRawUnsafe(
+    "TRUNCATE users, folders, tags, servers, audit_events, invites CASCADE",
+  );
+  limits.clear();
+}
+beforeAll(async () => {
+  await clean();
+  await bootstrap();
+});
+afterAll(async () => {
+  await clean();
+  await db.$disconnect();
+});
+function client() {
+  const jar = new Map<string, string>();
+  return async (
+    path: string,
+    body?: object,
+    method = body ? "POST" : "GET",
+    status = 200,
+    origin = url,
+  ) => {
+    const r = await GET(
+      new NextRequest(url + "/api/" + path, {
+        method,
+        headers: {
+          origin,
+          cookie: Array.from(jar)
+            .map(([k, v]) => k + "=" + v)
+            .join("; "),
+          ...(body instanceof FormData
+            ? {}
+            : { "Content-Type": "application/json" }),
+        },
+        body: body instanceof FormData ? body : JSON.stringify(body),
+      }),
+    );
+    expect(r.status, path).toBe(status);
+    expect(r.headers.get("Cache-Control")).toBe("no-store");
+    for (const { name, value } of r.cookies.getAll()) jar.set(name, value);
+    if (r.headers.has("content-disposition")) return r.arrayBuffer();
+    if (status !== 204) return r.json();
+  };
+}
+const a = client(),
+  b = client(),
+  member = randomToken().slice(0, 12),
+  pass = randomToken();
+it("bootstraps once, checks origin, rate limits invalid logins, accepts invite and enforces admin rights", async () => {
+  await bootstrap();
+  expect(await db.user.count()).toBe(1);
+  await a("auth/me", undefined, "GET", 401);
+  await a(
+    "auth/login",
+    { login, password },
+    "POST",
+    403,
+    "https://invalid.test",
+  );
+  for (let i = 0; i < 11; i++)
+    await a(
+      "auth/login",
+      { login: "invalid", password },
+      "POST",
+      i === 10 ? 429 : 401,
+    );
+  await a("auth/login", { login, password });
+  const i = await a("admin/invites", {}, "POST", 201);
+  const path = "invites/" + i.url.split("/").pop();
+  expect((await b(path)).valid).toBe(true);
+  await b(
+    path + "/accept",
+    { login: member, password: pass, passwordConfirm: pass },
+    "POST",
+    201,
+  );
+  expect((await b(path)).valid).toBe(false);
+  await b("admin/users", undefined, "GET", 403);
+});
+it("stores encrypted credentials, handles search, personal stars, taxonomy and trash", async () => {
+  const folder = await a("folders", { name: "Ops" }, "POST", 201);
+  await a("folders", { name: "ops" }, "POST", 409);
+  const tag = await a("tags", { name: "DB" }, "POST", 201);
+  const { server: s } = await a(
+    "servers",
+    {
+      name: "web_1",
+      host: "::1",
+      protocol: "SSH",
+      login: member,
+      password: pass,
+      favorite: true,
+      tagIds: [tag.id],
+      folderId: folder.id,
+    },
+    "POST",
+    201,
+  );
+  const path = "servers/" + s.id;
+  expect(s.port).toBe(22);
+  expect(JSON.stringify(await b(path))).not.toContain(pass);
+  expect((await b(path)).favorite).toBe(false);
+  for (const q of ["Ops", "22", "DB", "_"])
+    expect((await a("servers?q=" + q)).total).toBe(1);
+  expect((await a("servers?q=%25")).total).toBe(0);
+  expect(
+    (await b("servers/duplicates?host=::1&port=22&login=" + member)).items
+      .length,
+  ).toBe(1);
+  await b(path, { password: "", name: "web" }, "PATCH");
+  expect((await b(path + "/reveal", {})).password === pass).toBe(true);
+  expect((await a(path + "/copy", { kind: "both" })).password === pass).toBe(
+    true,
+  );
+  expect((await b(path + "/open", {})).uri).toContain("[::1]");
+  await b(path, {}, "DELETE", 204);
+  await a(path + "/reveal", {}, "POST", 404);
+  await a("folders/" + folder.id, {}, "DELETE", 204);
+  await a("tags/" + tag.id, {}, "DELETE", 204);
+  expect((await b(path + "/restore", {})).server.folder).toBeNull();
+  await a(path, {}, "DELETE", 204);
+  await cleanup(new Date(Date.now() + 32 * 86400000), 0);
+  expect((await a("trash")).total).toBe(1);
+  await cleanup(new Date(Date.now() + 32 * 86400000), 30);
+  expect((await a("trash")).total).toBe(0);
+});
+it("enables TOTP and rejects replay, consumes one recovery code", async () => {
+  const { secret } = await b("me/2fa/totp/setup", {});
+  const code = await generate({ secret });
+  const { recoveryCodes } = await b("me/2fa/totp/enable", { code });
+  expect(recoveryCodes.length).toBe(10);
+  await b("auth/logout", {}, "POST", 204);
+  expect(
+    (await b("auth/login", { login: member, password: pass })).requires2fa,
+  ).toBe(true);
+  await b("auth/2fa/verify", { method: "totp", code }, "POST", 401);
+  await b("auth/2fa/verify", { method: "recovery", code: recoveryCodes[0] });
+  expect((await b("me/2fa")).recoveryRemaining).toBe(9);
+  await b("me/2fa/totp/disable", { password: pass }, "POST", 204);
+});
