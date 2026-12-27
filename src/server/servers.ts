@@ -126,12 +126,7 @@ async function favorite(c: Context, serverId: string, on: boolean) {
     });
   else await c.t.favorite.deleteMany({ where: { userId, serverId } });
 }
-export async function save(
-  c: Context,
-  body: Record<string, unknown>,
-  old?: Row,
-  importing = false,
-) {
+async function save(c: Context, body: Record<string, unknown>, old?: Row) {
   const b = card
     .partial()
     .strict()
@@ -188,7 +183,6 @@ export async function save(
     ...(old
       ? { changes: diff(old, s), passwordChanged: !!passwordCiphertext }
       : snapshot(s)),
-    ...(importing ? { source: "import" } : {}),
   });
   return s;
 }
@@ -331,17 +325,29 @@ async function purge(t: Tx, where: Prisma.ServerWhereInput, c?: Context) {
       favorites: { take: 1, select: { userId: true } },
     },
   });
-  for (const s of servers)
-    await audit(
-      c ?? { t, ip: null, userAgent: null },
-      "server.purged",
-      s.id,
-      subject(s),
-      {
-        ...snapshot(s),
-        ...(!c ? { automatic: true } : where.id ? {} : { via: "trash_empty" }),
-      },
-    );
+
+  if (servers.length)
+    await t.audit.createMany({
+      data: servers.map((s) => ({
+        actorUserId: c?.user.id,
+        actorLogin: c?.user.login ?? "system",
+        action: "server.purged",
+        entityType: "server",
+        serverId: s.id,
+        entityId: s.id,
+        subjectLabel: subject(s).slice(0, 255),
+        details: {
+          ...snapshot(s),
+          ...(!c
+            ? { automatic: true }
+            : where.id
+              ? {}
+              : { via: "trash_empty" }),
+        },
+        ip: c?.ip,
+        userAgent: c?.userAgent,
+      })),
+    });
   await t.server.deleteMany({ where });
 }
 export async function cleanup(now = new Date(), retention = days()) {

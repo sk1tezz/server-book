@@ -1,3 +1,4 @@
+import { pack } from "../src/server/data";
 import { vi, beforeAll, afterAll, it, expect } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "../src/app/api/[...path]/route";
@@ -306,6 +307,51 @@ it("invalidates old reset links and sessions, protects the admin and preserves h
     "revoked",
   );
 });
+
+it("rolls back batches and imports a thousand rows with normalized tags", async () => {
+  const passphrase = randomToken();
+  const records = Array.from({ length: 1000 }, (_, i) => ({
+    name: "batch-" + i,
+    host: "import-" + i + ".local",
+    port: 22,
+    protocol: "SSH",
+    login: "deploy",
+    password: randomToken(),
+    folder: "Import",
+    tags: ["team", "Team"],
+  }));
+  const raw = await pack(
+    { folders: [], tags: [], exportedBy: login, servers: records },
+    passphrase,
+  );
+  const form = new FormData();
+  form.set("passphrase", passphrase);
+  form.set(
+    "file",
+    new File([JSON.stringify(raw)], "batch.json", { type: "application/json" }),
+  );
+  const commit = () => a("data/import/commit", form);
+  await db.$executeRawUnsafe(
+    "ALTER TABLE servers ADD CONSTRAINT rollback_fixture CHECK (name <> 'batch-300')",
+  );
+  try {
+    await a("data/import/commit", form, "POST", 500);
+    expect(await db.folder.count({ where: { name: "Import" } })).toBe(0);
+    expect(await db.server.count({ where: { name: "batch-0" } })).toBe(0);
+  } finally {
+    await db.$executeRawUnsafe(
+      "ALTER TABLE servers DROP CONSTRAINT rollback_fixture",
+    );
+  }
+  const t = performance.now();
+  expect((await commit()).added).toBe(1000);
+  console.info("1000 inserts, ms", Math.round(performance.now() - t));
+  const first = await a("servers?q=batch-&pageSize=10&sort=name_asc");
+  expect(first.totalPages).toBe(100);
+  expect(first.items[0].tags.length).toBe(1);
+  form.set("mode", "update");
+  expect((await commit()).updated).toBe(1000);
+}, 90000);
 it("changes the administrator on bootstrap and resets sessions", async () => {
   await expect(bootstrap("another", "short")).rejects.toThrow();
   await bootstrap("another", randomToken());

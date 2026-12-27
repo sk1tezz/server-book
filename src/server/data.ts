@@ -1,12 +1,12 @@
 import { ru } from "../messages/ru";
-import { randomBytes, scrypt } from "node:crypto";
+import { randomBytes, randomUUID, scrypt } from "node:crypto";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { card } from "../lib/cards";
 import { label, normalize, account } from "../lib/input";
 import { seal, unseal } from "../lib/crypto";
 import { audit, check, limit, Problem, type Context, type Routes } from "./api";
-import { relations, snapshot, save } from "./servers";
+import { relations, snapshot, diff, subject, type Row } from "./servers";
 
 const phrase = z.string().min(8).max(128);
 const folder = label(64),
@@ -171,6 +171,89 @@ async function taxonomy(
 }
 const key = (s: { host: string; login: string; port: number }) =>
   JSON.stringify([normalize(s.host), s.port, normalize(s.login)]);
+type ImportItem = z.infer<typeof payload>["servers"][number];
+type Change = { input: ImportItem; old?: Row; id: string };
+async function applyBatch(
+  c: Context,
+  batch: Change[],
+  folderIds: Map<string, string>,
+  tagIds: Map<string, string>,
+) {
+  const records = batch.map(({ id, input }) => {
+    const { name, protocol, host, login, port, password, folder } = input;
+    return {
+      id,
+      name,
+      protocol,
+      host,
+      login,
+      port,
+      passwordCiphertext: seal(password),
+      folderId: folder ? folderIds.get(normalize(folder)) : null,
+      updatedByLogin: c.user.login,
+      updatedByUserId: c.user.id,
+    };
+  });
+  const inserts = records.filter((_, i) => !batch[i].old);
+  if (inserts.length)
+    await c.t.server.createMany({
+      data: inserts.map((r) => ({
+        ...r,
+        createdByLogin: c.user.login,
+        createdByUserId: c.user.id,
+      })),
+    });
+  const updates = records.filter((_, i) => batch[i].old);
+  if (updates.length) {
+    // Only validated metadata and sealed credentials enter the SQL parameter.
+    const count = await c.t.$executeRaw`UPDATE servers s SET
+ name=x.name, protocol=x.protocol, host=x.host, login=x.login, port=x.port,
+ password_ciphertext=x."passwordCiphertext", folder_id=x."folderId",
+ updated_by_login=x."updatedByLogin", updated_by_user_id=x."updatedByUserId", updated_at=clock_timestamp()
+ FROM jsonb_to_recordset(${JSON.stringify(updates)}::jsonb)
+ AS x(id uuid,name text,protocol "Protocol",host text,login text,port int,"passwordCiphertext" text,"folderId" uuid,"updatedByLogin" text,"updatedByUserId" uuid)
+ WHERE s.id=x.id AND s.deleted_at IS NULL`;
+    check(count === updates.length, 409, ru.conflict);
+    await c.t.serverTag.deleteMany({
+      where: { serverId: { in: updates.map((s) => s.id) } },
+    });
+  }
+  const links = batch.flatMap(({ id, input }) =>
+    Array.from(distinct(input.tags).keys(), (name) => ({
+      serverId: id,
+      tagId: tagIds.get(name)!,
+    })),
+  );
+  if (links.length) await c.t.serverTag.createMany({ data: links });
+  const previous = new Map(batch.map((r) => [r.id, r.old]));
+  const saved = await c.t.server.findMany({
+    where: { id: { in: records.map((s) => s.id) } },
+    include: relations(c.user.id),
+  });
+  await c.t.audit.createMany({
+    data: saved.map((s) => {
+      const old = previous.get(s.id);
+      return {
+        action: old ? "server.updated" : "server.created",
+        actorLogin: c.user.login,
+        actorUserId: c.user.id,
+        entityType: "server",
+        entityId: s.id,
+        serverId: s.id,
+        subjectLabel: subject(s).slice(0, 255),
+        ip: c.ip,
+        userAgent: c.userAgent,
+        details: {
+          source: "import",
+          ...(old
+            ? { changes: diff(old, s), passwordChanged: true }
+            : snapshot(s)),
+        },
+      };
+    }),
+  });
+  return saved;
+}
 async function upload(c: Context, commit: boolean) {
   limit("import" + c.user.id, 10);
   const { file, passphrase } = c.body,
@@ -207,6 +290,22 @@ async function upload(c: Context, commit: boolean) {
   let updated = 0,
     added = 0,
     skipped = 0;
+
+  // Conflicts are evaluated against cards present before import. Distinct new
+  // cards may intentionally share an endpoint, e.g. SSH and another protocol.
+  const pending = new Map<string, Change>();
+  async function flush() {
+    if (!pending.size) return;
+    const rows = await applyBatch(
+      c,
+      [...pending.values()],
+      folders.ids,
+      tags.ids,
+    );
+    for (const row of rows)
+      if (pending.get(row.id)?.old) index.set(key(row), row);
+    pending.clear();
+  }
   for (const s of p.servers) {
     const old = index.get(key(s));
     if (old) {
@@ -226,22 +325,14 @@ async function upload(c: Context, commit: boolean) {
       }
     }
     if (!commit) continue;
-    const { folder, tags: labels, ...fields } = s;
-    const row = await save(
-      c,
-      {
-        ...fields,
-        folderId: folder ? folders.ids.get(normalize(folder)) : null,
-        tagIds: Array.from(distinct(labels).keys()).map((k) => tags.ids.get(k)),
-      },
-      old,
-      true,
-    );
-    if (old) {
-      updated++;
-      index.set(key(s), row);
-    } else added++;
+
+    const id = old?.id ?? randomUUID();
+    if (pending.has(id) || pending.size >= 250) await flush();
+    pending.set(id, { id, old: index.get(key(s)), input: s });
+    if (old) updated++;
+    else added++;
   }
+  await flush();
   if (!commit)
     return {
       folders: folders.counts,
