@@ -78,7 +78,7 @@ export function Entry({ path }: { path: string }) {
         : ru.signIn;
   const invalid =
     (invite && data && !data.valid) ||
-    (reset && !new URLSearchParams(location.search).get("token"));
+    (reset && !done && !new URLSearchParams(location.search).get("token"));
   return (
     <>
       <div className="auth-theme">

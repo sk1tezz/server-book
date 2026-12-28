@@ -15,6 +15,13 @@ export default defineConfig({
     screenshot: "off",
   },
   webServer: {
+    env: {
+      TELEGRAM_API_BASE: "http://127.0.0.1:38351",
+      TELEGRAM_BOT_TOKEN_FILE: "",
+      TELEGRAM_BOT_TOKEN: "mock",
+      TELEGRAM_BOT_USERNAME: "ServerBookTestBot",
+      TELEGRAM_WEBHOOK_SECRET: "mock-webhook-secret-for-loopback-only",
+    },
     command: "npm run start",
     url: process.env.APP_URL + "/api/health",
     timeout: 120000,

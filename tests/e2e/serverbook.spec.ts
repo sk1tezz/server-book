@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { test, expect, type Page } from "@playwright/test";
 import { db } from "../../src/server/db";
 import { bootstrap } from "../../src/server/bootstrap";
@@ -205,6 +206,12 @@ test("team workflow and visual acceptance", async ({ page: p, browser }) => {
   await member.goto(reset);
   await btn(member, "Сохранить пароль").waitFor();
   await snapshot(member, "14-reset-password");
+
+  const replacement = randomToken();
+  await member.locator("input[name=newPassword]").fill(replacement);
+  await member.locator("input[name=newPasswordConfirm]").fill(replacement);
+  await btn(member, "Сохранить пароль").click();
+  await member.locator(".alert.success").waitFor();
   await member.close();
   await p.goto("/data");
   await btn(p, "Скачать JSON").waitFor();
@@ -247,6 +254,58 @@ test("team workflow and visual acceptance", async ({ page: p, browser }) => {
   await p.locator("input[name=code]").fill(backup);
   await btn(p, "Подтвердить").click();
   await p.locator("article.card").first().waitFor();
+
+  await p.goto("/profile");
+  await btn(p, "Выключить").click();
+  await p.locator("dialog input[type=password]").fill(password);
+  await btn(p, "Подтвердить").click();
+  await btn(p, "Настроить").waitFor();
+  let code = "";
+  const mock = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    code = JSON.parse(raw).text.match(/\d{6}/)?.[0] || "";
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise<void>((resolve, reject) => {
+    mock.once("error", reject);
+    mock.listen(38351, "127.0.0.1", resolve);
+  });
+  try {
+    await btn(p, "Подключить Telegram").click();
+    const href = await p.locator("dialog a").getAttribute("href");
+    const hook = await p.request.post("/api/telegram/webhook", {
+      headers: {
+        "X-Telegram-Bot-Api-Secret-Token":
+          "mock-webhook-secret-for-loopback-only",
+      },
+      data: {
+        message: {
+          text: "/start " + new URL(href!).searchParams.get("start"),
+          chat: { id: 100, type: "private" },
+        },
+      },
+    });
+    expect(hook.status()).toBe(200);
+    await btn(p, "Включить").click();
+    await btn(p, "Готово").click();
+    await btn(p, "Выйти").click();
+    await p.waitForURL("**/login");
+    await enter(p);
+    await btn(p, "Отправить код").click();
+    await expect.poll(() => code.length).toBe(6);
+    await p.locator("input[name=code]").fill(code);
+    await btn(p, "Подтвердить").click();
+    await p.locator("article.card").first().waitFor();
+    await p.goto("/profile");
+    await btn(p, "Отвязать").click();
+    await p.locator("dialog input[type=password]").fill(password);
+    await btn(p, "Подтвердить").click();
+    await btn(p, "Подключить Telegram").waitFor();
+  } finally {
+    mock.close();
+  }
   await p.goto("/missing");
   await p.getByText("404").waitFor();
   await p.goto("/");
