@@ -1,4 +1,5 @@
-import "dotenv/config";
+import { config } from "dotenv";
+config({ path: ".env.test", quiet: true });
 import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "tests/e2e",
