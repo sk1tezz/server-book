@@ -376,13 +376,18 @@ test("AnyDesk alone on mobile and alongside SSH on desktop", async ({
   await p.getByLabel("Протокол *").selectOption("ANYDESK");
   await expect(p.getByLabel("Хост / IP *")).toHaveCount(0);
   await p.getByLabel("ID AnyDesk *").fill("123 456 789");
-  await p.getByLabel("Пароль AnyDesk *").fill(remote);
+  await expect(p.getByLabel("Пароль AnyDesk (необязательно)")).toHaveValue("");
   await fits();
   await btn(p, "Создать сервер").click();
   await p.getByRole("heading", { name: "AnyDesk 123456789" }).waitFor();
   await expect(btn(p, "Открыть в клиенте")).toHaveCount(0);
+  await expect(p.getByText("Не сохранён", { exact: true })).toBeVisible();
+  await expect(btn(p, "Показать пароль AnyDesk")).toHaveCount(0);
   await openAnydesk();
   await fits();
+  await p.getByRole("link", { name: "Редактировать" }).click();
+  await p.getByLabel("Пароль AnyDesk (необязательно)").fill(remote);
+  await btn(p, "Сохранить").click();
   await btn(p, "Показать пароль AnyDesk").click();
   await expect
     .poll(async () => (await p.locator("article").innerText()).includes(remote))
@@ -422,6 +427,11 @@ test("AnyDesk alone on mobile and alongside SSH on desktop", async ({
       return text.includes(remote) && !text.includes(ssh);
     })
     .toBe(true);
+  await p.getByRole("link", { name: "Редактировать" }).click();
+  await p.getByLabel("Удалить сохранённый пароль AnyDesk").check();
+  await btn(p, "Сохранить").click();
+  await expect(p.getByText("Не сохранён", { exact: true })).toBeVisible();
+  await expect(btn(p, "Показать пароль AnyDesk")).toHaveCount(0);
   await p.goto("/");
   await p.setViewportSize({ width: 360, height: 800 });
   await p.getByLabel("Поиск серверов").fill("123456789");

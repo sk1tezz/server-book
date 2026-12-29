@@ -52,8 +52,8 @@ type Access = Pick<
 >;
 export function validAccess(s: Access) {
   const hasPassword = !!s.password;
-  const hasAnyDesk = !!s.anydeskPassword;
-  if (!!s.anydeskId !== hasAnyDesk) return false;
+  const hasAnyDesk = !!s.anydeskId;
+  if (!hasAnyDesk && s.anydeskPassword) return false;
   if (s.protocol === "ANYDESK")
     return hasAnyDesk && !s.host && !s.port && !s.login && !hasPassword;
   return !!(s.host && s.port && s.login && hasPassword);

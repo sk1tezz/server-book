@@ -34,6 +34,7 @@ export type Item = Named & {
   port: number | null;
   login: string | null;
   anydeskId: string | null;
+  hasAnydeskPassword: boolean;
   folder: Named | null;
   tags: Named[];
   favorite: boolean;

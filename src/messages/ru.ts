@@ -218,7 +218,7 @@ export const ru = {
   openClient: "Открыть в клиенте",
   openAnydesk: "Открыть в AnyDesk",
   anydeskClientHelp:
-    "Если AnyDesk не открылся, скопируйте ID и вставьте его в приложение. Пароль скопируйте отдельно.",
+    "Если AnyDesk не открылся, скопируйте ID и вставьте его в приложение.",
   clientHelp:
     "Если приложение не открылось, скопируйте адрес. Пароль скопируйте отдельно.",
   copyAddress: "Скопировать адрес",
@@ -228,6 +228,9 @@ export const ru = {
   copyLogin: "Скопировать логин",
   anydeskId: "ID AnyDesk",
   anydeskPassword: "Пароль AnyDesk",
+  optionalAnydeskPassword: "Пароль AnyDesk (необязательно)",
+  noAnydeskPassword: "Не сохранён",
+  removeAnydeskPassword: "Удалить сохранённый пароль AnyDesk",
   newAnydeskPassword: "Новый пароль AnyDesk",
   copyAnydeskId: "Скопировать ID AnyDesk",
   copyAnydeskPassword: "Скопировать пароль AnyDesk",
@@ -236,7 +239,8 @@ export const ru = {
   hideAnydesk: "Скрыть пароль AnyDesk",
   addAnydesk: "Добавить доступ AnyDesk",
   removeAnydesk: "При сохранении ID и пароль AnyDesk будут удалены.",
-  onlyAnydesk: "При сохранении хост, порт, логин и основной пароль будут удалены.",
+  onlyAnydesk:
+    "При сохранении хост, порт, логин и основной пароль будут удалены.",
   optionalName: "Название (необязательно)",
   anydeskNameHint: "По умолчанию — AnyDesk и ID",
   anydeskHint: "Введите цифры. Пробелы можно оставить.",

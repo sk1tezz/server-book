@@ -385,6 +385,7 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
     );
   }
   function access(anydesk: boolean) {
+    const hasPassword = !anydesk || s.hasAnydeskPassword;
     return (
       <>
         <div className="detail-field">
@@ -397,18 +398,26 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
         <div className="detail-field">
           <label>{anydesk ? ru.anydeskPassword : ru.password}</label>
           <div className="between">
-            {secret(anydesk) || "••••••••••••"}
-            <div className="row">
-              {reveal(anydesk)}
-              {clipboard("password", anydesk)}
-            </div>
+            {hasPassword ? (
+              <>
+                {secret(anydesk) || "••••••••••••"}
+                <div className="row">
+                  {reveal(anydesk)}
+                  {clipboard("password", anydesk)}
+                </div>
+              </>
+            ) : (
+              <span className="muted">{ru.noAnydeskPassword}</span>
+            )}
           </div>
         </div>
-        <div className="row">
-          {!anydesk && clipboard("login", false, true)}
-          {!anydesk && clipboard("password", false, true)}
-          {clipboard("both", anydesk, true)}
-        </div>
+        {hasPassword && (
+          <div className="row">
+            {!anydesk && clipboard("login", false, true)}
+            {!anydesk && clipboard("password", false, true)}
+            {clipboard("both", anydesk, true)}
+          </div>
+        )}
       </>
     );
   }
@@ -520,8 +529,8 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
               {only ? "ID" : "AnyDesk"} {s.anydeskId}
             </span>
             {clipboard("login", true)}
-            {!only && reveal(true)}
-            {!only && clipboard("password", true)}
+            {!only && s.hasAnydeskPassword && reveal(true)}
+            {!only && s.hasAnydeskPassword && clipboard("password", true)}
             {!only && openAnydesk}
           </div>
           {secret(true)}
@@ -530,9 +539,13 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
       {chips}
       {secret(false)}
       <div className="card-actions">
-        {reveal(only)}
-        {clipboard("password", only)}
-        {clipboard("both", only)}
+        {(!only || s.hasAnydeskPassword) && (
+          <>
+            {reveal(only)}
+            {clipboard("password", only)}
+            {clipboard("both", only)}
+          </>
+        )}
         {only ? openAnydesk : open}
         <a className="icon" aria-label={ru.openCard} href={"/" + path}>
           <Ellipsis />
@@ -750,6 +763,7 @@ function Editor({ s }: { s?: Item }) {
     [withAnydesk, setWithAnydesk] = useState(!!s?.anydeskId),
     [anydeskId, setAnydeskId] = useState(s?.anydeskId ?? ""),
     [anydeskPassword, setAnydeskPassword] = useState(""),
+    [removeAnydeskPassword, setRemoveAnydeskPassword] = useState(false),
     [protocol, setProtocol] = useState<Item["protocol"]>(s?.protocol ?? "SSH"),
     [port, setPort] = useState(String(s ? (s.port ?? "") : 22)),
     [folder, setFolder] = useState(s?.folder?.id || ""),
@@ -785,7 +799,12 @@ function Editor({ s }: { s?: Item }) {
               name: f.get("name"),
               ...(!only && { host, login, password, port: +port }),
               ...(hasAnydesk
-                ? { anydeskId, anydeskPassword }
+                ? {
+                    anydeskId,
+                    anydeskPassword: removeAnydeskPassword
+                      ? null
+                      : anydeskPassword,
+                  }
                 : { anydeskId: null }),
               protocol,
               folderId: folder || null,
@@ -918,25 +937,41 @@ function Editor({ s }: { s?: Item }) {
           />
           <Field
             label={
-              s?.anydeskId ? ru.newAnydeskPassword : ru.anydeskPassword + " *"
+              s?.hasAnydeskPassword
+                ? ru.newAnydeskPassword
+                : ru.optionalAnydeskPassword
             }
             type="password"
             autoComplete="new-password"
-            required={!s?.anydeskId}
+            required={false}
+            disabled={removeAnydeskPassword}
             value={anydeskPassword}
             onChange={(e) => setAnydeskPassword(e.target.value)}
             maxLength={512}
-            placeholder={s?.anydeskId ? ru.leaveBlank : ru.enterPassword}
+            placeholder={
+              s?.hasAnydeskPassword ? ru.leaveBlank : ru.enterPassword
+            }
           />
           <button
             type="button"
             className="btn"
+            disabled={removeAnydeskPassword}
             onClick={() =>
               show(ru.generator, <Generator use={setAnydeskPassword} />)
             }
           >
             {ru.generate} AnyDesk
           </button>
+          {s?.hasAnydeskPassword && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={removeAnydeskPassword}
+                onChange={(e) => setRemoveAnydeskPassword(e.target.checked)}
+              />
+              {ru.removeAnydeskPassword}
+            </label>
+          )}
         </>
       )}
       <label className="field">

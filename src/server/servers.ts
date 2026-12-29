@@ -68,6 +68,7 @@ export function dto(s: Row) {
     tags: s.tags.map((r) => r.tag),
     hasPassword: !!s.passwordCiphertext,
     anydeskId: s.anydeskId,
+    hasAnydeskPassword: !!s.anydeskPasswordCiphertext,
     favorite: !!s.favorites.length,
     createdAt,
     updatedAt,
@@ -143,7 +144,7 @@ async function save(c: Context, body: Record<string, unknown>, old?: Row) {
     .strict()
     .extend({
       password: z.string().optional(),
-      anydeskPassword: z.string().optional(),
+      anydeskPassword: z.string().nullish(),
       name: z.string().trim().optional(),
     })
     .parse(body);
@@ -177,7 +178,7 @@ async function save(c: Context, body: Record<string, unknown>, old?: Row) {
       : (old?.passwordCiphertext ?? null);
   const anydeskPasswordCiphertext = input.anydeskPassword
     ? seal(input.anydeskPassword)
-    : input.anydeskId
+    : input.anydeskId && b.anydeskPassword !== null
       ? (old?.anydeskPasswordCiphertext ?? null)
       : null;
   check(
@@ -334,11 +335,12 @@ async function secret(c: Context, type: string) {
   const ciphertext = anydesk
     ? s.anydeskPasswordCiphertext
     : s.passwordCiphertext;
-  check(ciphertext);
   const kind =
     type === "copy"
       ? z.enum(["password", "login", "both"]).parse(c.body.kind)
       : type;
+  if (anydesk) check(s.anydeskId);
+  if (!anydesk || (kind !== "open" && kind !== "login")) check(ciphertext);
   const action =
     kind === "open"
       ? "client.opened"
@@ -364,7 +366,7 @@ async function secret(c: Context, type: string) {
     ...(kind === "login" || kind === "both"
       ? { login: anydesk ? s.anydeskId : s.login }
       : {}),
-    ...(kind === "login" ? {} : { password: unseal(ciphertext) }),
+    ...(kind === "login" ? {} : { password: unseal(ciphertext!) }),
   };
 }
 async function trash(c: Context, restore = false) {

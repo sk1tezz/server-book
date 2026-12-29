@@ -153,26 +153,38 @@ it("keeps standalone and additional AnyDesk credentials separate across edits an
   };
   for (const bad of [
     { ...only, anydeskId: " " },
-    { ...only, anydeskPassword: "" },
+    { ...only, anydeskId: null },
     { ...only, host: ssh.host },
-    { ...ssh, anydeskId: access.anydeskId },
     { ...ssh, anydeskPassword },
     { ...ssh, ...access, password: "" },
   ])
     await a("servers", bad, "POST", 400);
 
-  const single = (await a("servers", only, "POST", 201)).server;
+  const single = (
+    await a("servers", { ...only, anydeskPassword: "" }, "POST", 201)
+  ).server;
   const mixed = (await a("servers", ssh, "POST", 201)).server;
   const path = "servers/" + single.id,
     other = "servers/" + mixed.id;
   expect(single.name).toBe("AnyDesk 123456789");
   expect([single.host, single.port, single.login]).toEqual([null, null, null]);
+  expect(single.hasAnydeskPassword).toBe(false);
   const target = { protocol: "ANYDESK", uri: "anydesk:123456789" };
   expect(await a(path + "/open", {})).toEqual(target);
   await a(other + "/open", { anydesk: true }, "POST", 400);
-  await a(other, access, "PATCH");
+  await a(other, { anydeskId: access.anydeskId }, "PATCH");
   expect(await a(other + "/open", { anydesk: true })).toEqual(target);
   expect((await a(other + "/open", {})).protocol).toBe("SSH");
+  for (const url of [path, other]) {
+    expect((await a(url)).hasAnydeskPassword).toBe(false);
+    expect(await a(url + "/copy", { kind: "login", anydesk: true })).toEqual({
+      login: "123456789",
+    });
+    await a(url + "/reveal", { anydesk: true }, "POST", 400);
+    await a(url + "/copy", { kind: "both", anydesk: true }, "POST", 400);
+    await a(url, { anydeskPassword }, "PATCH");
+    expect((await a(url)).hasAnydeskPassword).toBe(true);
+  }
   expect(
     await db.audit.count({ where: { action: "server.anydesk.client.opened" } }),
   ).toBe(2);
@@ -221,6 +233,24 @@ it("keeps standalone and additional AnyDesk credentials separate across edits an
       .toString()
       .includes(anydeskPassword),
   ).toBe(false);
+  for (const url of [path, other]) {
+    await a(url, { anydeskPassword: null }, "PATCH");
+    expect((await a(url)).hasAnydeskPassword).toBe(false);
+    expect(await a(url + "/open", { anydesk: true })).toEqual(target);
+  }
+  const withoutPasswords = await a("data/export", {
+    passphrase,
+    passphraseConfirm: passphrase,
+  });
+  form.set(
+    "file",
+    new File([withoutPasswords], "backup.json", { type: "application/json" }),
+  );
+  await a(other, { anydeskPassword }, "PATCH");
+  expect((await a("data/import/commit", form)).updated).toBe(2);
+  expect((await a(other)).hasAnydeskPassword).toBe(false);
+  expect((await a(path)).hasAnydeskPassword).toBe(false);
+  await a(other, { anydeskPassword }, "PATCH");
   await a(other, { protocol: "ANYDESK" }, "PATCH");
   await a(other + "/reveal", { anydesk: false }, "POST", 400);
   expect((await a(other + "/reveal", {})).password === anydeskPassword).toBe(
