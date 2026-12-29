@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
   Monitor,
+  MonitorPlay,
   Terminal,
   Ellipsis,
   Pencil,
@@ -299,32 +300,50 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
       ))}
     </div>
   );
-  const open = (s.protocol === "SSH" || s.protocol === "RDP") && (
-    <button
-      title={ru.openClient}
-      aria-label={ru.openClient}
-      className={detail ? "btn wide" : "icon"}
-      onClick={() =>
-        run(async () => {
-          const { uri } = await api<{ uri: string }>(path + "/open", {});
-          show(
-            ru.openClient,
-            <>
-              <p>{ru.clientHelp}</p>
-              <code>{uri}</code>
-              <button className="btn primary" onClick={() => copy(uri)}>
-                {ru.copyAddress}
-              </button>
-            </>,
-          );
-          location.href = uri;
-        })
-      }
-    >
-      {s.protocol === "SSH" ? <Terminal /> : <Monitor />}
-      {detail && ru.openClient}
-    </button>
-  );
+  function openClient(anydesk: boolean) {
+    const label = anydesk ? ru.openAnydesk : ru.openClient;
+    return (
+      <button
+        title={label}
+        aria-label={label}
+        className={detail ? "btn wide" : "icon"}
+        onClick={() =>
+          run(async () => {
+            const { uri } = await api<{ uri: string }>(path + "/open", {
+              anydesk,
+            });
+            show(
+              label,
+              <>
+                <p>{anydesk ? ru.anydeskClientHelp : ru.clientHelp}</p>
+                <code>{uri}</code>
+                {anydesk ? (
+                  clipboard("login", true, true)
+                ) : (
+                  <button className="btn primary" onClick={() => copy(uri)}>
+                    {ru.copyAddress}
+                  </button>
+                )}
+              </>,
+            );
+            location.href = uri;
+          })
+        }
+      >
+        {anydesk ? (
+          <MonitorPlay />
+        ) : s.protocol === "SSH" ? (
+          <Terminal />
+        ) : (
+          <Monitor />
+        )}
+        {detail && label}
+      </button>
+    );
+  }
+  const open =
+    (s.protocol === "SSH" || s.protocol === "RDP") && openClient(false);
+  const openAnydesk = s.anydeskId && openClient(true);
   function clipboard(
     kind: "login" | "password" | "both",
     anydesk: boolean,
@@ -430,6 +449,7 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
             </>
           )}
           {s.anydeskId && access(true)}
+          {openAnydesk}
           <div className="detail-field">
             <label>{ru.classification}</label>
             {chips}
@@ -502,6 +522,7 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
             {clipboard("login", true)}
             {!only && reveal(true)}
             {!only && clipboard("password", true)}
+            {!only && openAnydesk}
           </div>
           {secret(true)}
         </>
@@ -512,7 +533,7 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
         {reveal(only)}
         {clipboard("password", only)}
         {clipboard("both", only)}
-        {open}
+        {only ? openAnydesk : open}
         <a className="icon" aria-label={ru.openCard} href={"/" + path}>
           <Ellipsis />
         </a>

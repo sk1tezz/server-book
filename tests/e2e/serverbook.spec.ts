@@ -336,6 +336,34 @@ test("AnyDesk alone on mobile and alongside SSH on desktop", async ({
 }) => {
   const remote = randomToken(),
     ssh = randomToken();
+  // Keep the browser from asking a local AnyDesk installation to connect.
+  const targets: string[] = [];
+  await p.route("**/api/servers/*/open", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    targets.push(data.uri);
+    await route.fulfill({
+      response,
+      json: { ...data, uri: "test-" + data.uri },
+    });
+  });
+  async function openAnydesk() {
+    await btn(p, "Открыть в AnyDesk").click();
+    await expect(p.locator("dialog code")).toHaveText("test-anydesk:123456789");
+    expect(targets.pop()).toBe("anydesk:123456789");
+    await p
+      .locator("dialog")
+      .getByRole("button", { name: "Скопировать ID AnyDesk" })
+      .click();
+    await expect
+      .poll(() =>
+        p.evaluate(
+          async () => (await navigator.clipboard.readText()) === "123456789",
+        ),
+      )
+      .toBe(true);
+    await p.keyboard.press("Escape");
+  }
   const fits = async () =>
     expect(
       await p.evaluate(
@@ -353,6 +381,7 @@ test("AnyDesk alone on mobile and alongside SSH on desktop", async ({
   await btn(p, "Создать сервер").click();
   await p.getByRole("heading", { name: "AnyDesk 123456789" }).waitFor();
   await expect(btn(p, "Открыть в клиенте")).toHaveCount(0);
+  await openAnydesk();
   await fits();
   await btn(p, "Показать пароль AnyDesk").click();
   await expect
@@ -380,6 +409,8 @@ test("AnyDesk alone on mobile and alongside SSH on desktop", async ({
   await expect(p.getByLabel("Добавить доступ AnyDesk")).toBeChecked();
   await btn(p, "Сохранить").click();
   await p.getByRole("heading", { name: "workstation" }).waitFor();
+  await expect(btn(p, "Открыть в клиенте")).toBeVisible();
+  await openAnydesk();
   await btn(p, "Показать пароль").click();
   await expect
     .poll(async () => (await p.locator("article").innerText()).includes(ssh))
@@ -397,4 +428,6 @@ test("AnyDesk alone on mobile and alongside SSH on desktop", async ({
   await expect(p.locator("article.card")).toHaveCount(1);
   await btn(p, "Скопировать ID AnyDesk").waitFor();
   await fits();
+  await openAnydesk();
+  await expect(p.locator("article.card")).toHaveCount(1);
 });

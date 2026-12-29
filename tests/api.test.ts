@@ -167,8 +167,15 @@ it("keeps standalone and additional AnyDesk credentials separate across edits an
     other = "servers/" + mixed.id;
   expect(single.name).toBe("AnyDesk 123456789");
   expect([single.host, single.port, single.login]).toEqual([null, null, null]);
-  await a(path + "/open", {}, "POST", 400);
+  const target = { protocol: "ANYDESK", uri: "anydesk:123456789" };
+  expect(await a(path + "/open", {})).toEqual(target);
+  await a(other + "/open", { anydesk: true }, "POST", 400);
   await a(other, access, "PATCH");
+  expect(await a(other + "/open", { anydesk: true })).toEqual(target);
+  expect((await a(other + "/open", {})).protocol).toBe("SSH");
+  expect(
+    await db.audit.count({ where: { action: "server.anydesk.client.opened" } }),
+  ).toBe(2);
   await a(other, { password: "", anydeskPassword: "" }, "PATCH");
   const list = await b("servers?protocol=ANYDESK&q=123%20456");
   expect(list.total).toBe(2);

@@ -353,7 +353,11 @@ async function secret(c: Context, type: string) {
     snapshot(s),
   );
   if (kind === "open") {
-    check(!anydesk && (s.protocol === "SSH" || s.protocol === "RDP"));
+    if (anydesk) {
+      const target = { protocol: "ANYDESK", anydeskId: s.anydeskId };
+      return { protocol: target.protocol, uri: uri(target) };
+    }
+    check(s.protocol === "SSH" || s.protocol === "RDP");
     return { protocol: s.protocol, uri: uri(s) };
   }
   return {

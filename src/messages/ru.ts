@@ -5,6 +5,7 @@ export const actions: Record<string, string> = {
   "server.purged": "Сервер удалён навсегда",
   "server.restored": "Сервер восстановлен",
   "server.client.opened": "Открытие в клиенте",
+  "server.anydesk.client.opened": "Открытие в AnyDesk",
   "server.password.revealed": "Просмотр пароля",
   "server.login.copied": "Скопирован логин",
   "server.password.copied": "Скопирован пароль",
@@ -215,6 +216,9 @@ export const ru = {
   autoHide: "Скроется через 30 секунд",
   noFolder: "Без папки",
   openClient: "Открыть в клиенте",
+  openAnydesk: "Открыть в AnyDesk",
+  anydeskClientHelp:
+    "Если AnyDesk не открылся, скопируйте ID и вставьте его в приложение. Пароль скопируйте отдельно.",
   clientHelp:
     "Если приложение не открылось, скопируйте адрес. Пароль скопируйте отдельно.",
   copyAddress: "Скопировать адрес",

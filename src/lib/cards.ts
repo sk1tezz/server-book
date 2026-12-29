@@ -60,8 +60,12 @@ export function validAccess(s: Access) {
 }
 export const card = cardFields.refine((s) => validAccess(s));
 export function uri(
-  s: Pick<Access, "host" | "port" | "login"> & { protocol: string },
+  s: Pick<Access, "host" | "port" | "login" | "anydeskId"> & {
+    protocol: string;
+  },
 ) {
+  if (s.protocol === "ANYDESK")
+    return "anydesk:" + anydeskId.parse(s.anydeskId);
   if (!s.host || !s.port || !s.login) throw Error("Missing credentials");
   const host =
     s.host.includes(":") && !s.host.startsWith("[")
