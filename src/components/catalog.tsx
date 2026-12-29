@@ -39,7 +39,12 @@ import {
 } from "./ui";
 import { Activity } from "./feed";
 import { defaults, generate } from "../lib/cards";
-export const protocols = { SSH: "SSH", RDP: "RDP", OTHER: ru.other };
+export const protocols = {
+  SSH: "SSH",
+  RDP: "RDP",
+  ANYDESK: "AnyDesk",
+  OTHER: ru.other,
+};
 export function useTaxonomy() {
   const { show, run, refresh, close, ask } = useUI();
   return function manage(
@@ -168,7 +173,9 @@ export function Trash() {
               <div className="grow">
                 <b>{s.name}</b>
                 <p className="mono small">
-                  {s.host}:{s.port} · {s.login}
+                  {s.host && `${s.host}:${s.port} · ${s.login}`}
+                  {s.host && s.anydeskId && " · "}
+                  {s.anydeskId && "AnyDesk " + s.anydeskId}
                 </p>
                 <p className="secondary small">
                   {s.deletedByLogin} · {date(s.deletedAt)}{" "}
@@ -208,11 +215,14 @@ export function Trash() {
 }
 function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
   const { show, copy, run, ask, refresh } = useUI();
-  const [password, set] = useState(""),
+  const [password, set] = useState<{ value: string; anydesk: boolean } | null>(
+      null,
+    ),
+    only = s.protocol === "ANYDESK",
     path = "servers/" + s.id;
   useEffect(() => {
     if (password) {
-      const hide = () => set(""),
+      const hide = () => set(null),
         timer = setTimeout(hide, 30000);
       window.addEventListener("pagehide", hide);
       document.addEventListener("visibilitychange", hide);
@@ -243,29 +253,42 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
       <Star fill={s.favorite ? "currentColor" : "none"} />
     </Icon>
   );
-  const reveal = (
-    <Icon
-      title={password ? ru.hide : ru.reveal}
-      onClick={() =>
-        password
-          ? set("")
-          : run(async () =>
-              set(
-                (await api<{ password: string }>(path + "/reveal", {}))
-                  .password,
-              ),
-            )
-      }
-    >
-      {password ? <EyeOff /> : <Eye />}
-    </Icon>
-  );
-  const secret = password && (
-    <div className="mono small">
-      {password}
-      <p className="hint">{ru.autoHide}</p>
-    </div>
-  );
+  function reveal(anydesk: boolean) {
+    const visible = password?.anydesk === anydesk;
+    return (
+      <Icon
+        title={
+          anydesk
+            ? visible
+              ? ru.hideAnydesk
+              : ru.revealAnydesk
+            : visible
+              ? ru.hide
+              : ru.reveal
+        }
+        onClick={() =>
+          visible
+            ? set(null)
+            : run(async () => {
+                const result = await api<{ password: string }>(
+                  path + "/reveal",
+                  { anydesk },
+                );
+                set({ value: result.password, anydesk });
+              })
+        }
+      >
+        {visible ? <EyeOff /> : <Eye />}
+      </Icon>
+    );
+  }
+  const secret = (anydesk: boolean) =>
+    password?.anydesk === anydesk && (
+      <div className="mono small">
+        {password.value}
+        <p className="hint">{ru.autoHide}</p>
+      </div>
+    );
   const chips = (
     <div className="chips">
       <span className="chip">{s.folder?.name || ru.noFolder}</span>
@@ -276,7 +299,7 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
       ))}
     </div>
   );
-  const open = s.protocol !== "OTHER" && (
+  const open = (s.protocol === "SSH" || s.protocol === "RDP") && (
     <button
       title={ru.openClient}
       aria-label={ru.openClient}
@@ -302,7 +325,20 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
       {detail && ru.openClient}
     </button>
   );
-  function clipboard(kind: string, label: string, full = false) {
+  function clipboard(
+    kind: "login" | "password" | "both",
+    anydesk: boolean,
+    full = false,
+  ) {
+    const label = (
+      anydesk
+        ? {
+            login: ru.copyAnydeskId,
+            password: ru.copyAnydeskPassword,
+            both: ru.copyAnydeskBoth,
+          }
+        : { login: ru.copyLogin, password: ru.copyPassword, both: ru.copyBoth }
+    )[kind];
     return (
       <button
         className={full ? (kind === "both" ? "btn primary" : "btn") : "icon"}
@@ -312,7 +348,7 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
           run(async () => {
             const v = await api<{ login: string; password: string }>(
               path + "/copy",
-              { kind },
+              { kind, anydesk },
             );
             await copy(
               kind === "both"
@@ -327,6 +363,34 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
         <Copy />
         {full && label}
       </button>
+    );
+  }
+  function access(anydesk: boolean) {
+    return (
+      <>
+        <div className="detail-field">
+          <label>{anydesk ? ru.anydeskId : ru.login}</label>
+          <div className="between mono">
+            {anydesk ? s.anydeskId : s.login}
+            {clipboard("login", anydesk)}
+          </div>
+        </div>
+        <div className="detail-field">
+          <label>{anydesk ? ru.anydeskPassword : ru.password}</label>
+          <div className="between">
+            {secret(anydesk) || "••••••••••••"}
+            <div className="row">
+              {reveal(anydesk)}
+              {clipboard("password", anydesk)}
+            </div>
+          </div>
+        </div>
+        <div className="row">
+          {!anydesk && clipboard("login", false, true)}
+          {!anydesk && clipboard("password", false, true)}
+          {clipboard("both", anydesk, true)}
+        </div>
+      </>
     );
   }
   if (detail)
@@ -346,46 +410,30 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
             </div>
           </div>
           <h1>{s.name}</h1>
-          <div className="detail-field">
-            <label>{ru.hostPort}</label>
-            <div className="between mono">
-              {s.host}:{s.port}
-              <Icon
-                title={ru.copyAddress}
-                onClick={() => copy(s.host + ":" + s.port)}
-              >
-                <Copy />
-              </Icon>
-            </div>
-          </div>
-          <div className="detail-field">
-            <label>{ru.login}</label>
-            <div className="between mono">
-              {s.login}
-              {clipboard("login", ru.copyLogin)}
-            </div>
-          </div>
-          <div className="detail-field">
-            <label>{ru.password}</label>
-            <div className="between">
-              {secret || "••••••••••••"}
-              <div className="row">
-                {reveal}
-                {clipboard("password", ru.copyPassword)}
+          {!only && (
+            <>
+              <div className="detail-field">
+                <label>{ru.hostPort}</label>
+                <div className="between mono">
+                  {s.host}:{s.port}
+                  <Icon
+                    title={ru.copyAddress}
+                    onClick={() => copy(s.host + ":" + s.port)}
+                  >
+                    <Copy />
+                  </Icon>
+                </div>
               </div>
-            </div>
-          </div>
+              {access(false)}
+              {open}
+              {open && <small className="muted">{ru.passwordHelp}</small>}
+            </>
+          )}
+          {s.anydeskId && access(true)}
           <div className="detail-field">
             <label>{ru.classification}</label>
             {chips}
           </div>
-          <div className="row">
-            {clipboard("login", ru.copyLogin, true)}
-            {clipboard("password", ru.copyPassword, true)}
-            {clipboard("both", ru.copyBoth, true)}
-          </div>
-          {open}
-          <small className="muted">{ru.passwordHelp}</small>
           <div className="between">
             <small className="secondary">
               {ru.creator}
@@ -433,20 +481,37 @@ function Card({ s, detail = false }: { s: Item; detail?: boolean }) {
         <h3>
           <a href={"/" + path}>{s.name}</a>
         </h3>
-        <div className="mono address">
-          {s.host}:{s.port}
+        {!only && (
+          <div className="mono address">
+            {s.host}:{s.port}
+          </div>
+        )}
+      </div>
+      {!only && (
+        <div className="credential">
+          <span className="mono small secondary">{s.login}</span>
+          {clipboard("login", false)}
         </div>
-      </div>
-      <div className="credential">
-        <span className="mono small secondary">{s.login}</span>
-        {clipboard("login", ru.copyLogin)}
-      </div>
+      )}
+      {s.anydeskId && (
+        <>
+          <div className="credential">
+            <span className="mono small secondary">
+              {only ? "ID" : "AnyDesk"} {s.anydeskId}
+            </span>
+            {clipboard("login", true)}
+            {!only && reveal(true)}
+            {!only && clipboard("password", true)}
+          </div>
+          {secret(true)}
+        </>
+      )}
       {chips}
-      {secret}
+      {secret(false)}
       <div className="card-actions">
-        {reveal}
-        {clipboard("password", ru.copyPassword)}
-        {clipboard("both", ru.copyBoth)}
+        {reveal(only)}
+        {clipboard("password", only)}
+        {clipboard("both", only)}
         {open}
         <a className="icon" aria-label={ru.openCard} href={"/" + path}>
           <Ellipsis />
@@ -661,18 +726,25 @@ function Editor({ s }: { s?: Item }) {
   const [host, setHost] = useState(s?.host || ""),
     [login, setLogin] = useState(s?.login || ""),
     [password, setPassword] = useState(""),
+    [withAnydesk, setWithAnydesk] = useState(!!s?.anydeskId),
+    [anydeskId, setAnydeskId] = useState(s?.anydeskId ?? ""),
+    [anydeskPassword, setAnydeskPassword] = useState(""),
     [protocol, setProtocol] = useState<Item["protocol"]>(s?.protocol ?? "SSH"),
-    [port, setPort] = useState(String(s?.port ?? 22)),
+    [port, setPort] = useState(String(s ? (s.port ?? "") : 22)),
     [folder, setFolder] = useState(s?.folder?.id || ""),
     [ids, setTags] = useState(s?.tags.map((t) => t.id) || []),
     [search, setSearch] = useState("");
+  const only = protocol === "ANYDESK";
+  const hasServer = !!s && s.protocol !== "ANYDESK";
+  const hasAnydesk = only || withAnydesk;
+  const duplicateQuery: Record<string, string> | "" = only
+    ? anydeskId.trim() && { anydeskId }
+    : host && login && port && { host, login, port };
   const { data } = useLoad<{ items: Item[] }>(
-    host && login && port
+    duplicateQuery
       ? "servers/duplicates?" +
           new URLSearchParams({
-            host,
-            login,
-            port,
+            ...duplicateQuery,
             ...(s ? { excludeId: s.id } : {}),
           })
       : null,
@@ -690,10 +762,10 @@ function Editor({ s }: { s?: Item }) {
             "servers" + (s ? "/" + s.id : ""),
             {
               name: f.get("name"),
-              host,
-              login,
-              password,
-              port: +port,
+              ...(!only && { host, login, password, port: +port }),
+              ...(hasAnydesk
+                ? { anydeskId, anydeskPassword }
+                : { anydeskId: null }),
               protocol,
               folderId: folder || null,
               tagIds: ids,
@@ -712,10 +784,15 @@ function Editor({ s }: { s?: Item }) {
         </a>
       </div>
       <Field
-        label={ru.requiredName}
+        label={only ? ru.optionalName : ru.requiredName}
+        required={!only}
         name="name"
-        defaultValue={s?.name}
-        placeholder="prod-api-02"
+        defaultValue={
+          s?.protocol === "ANYDESK" && s.name === "AnyDesk " + s.anydeskId
+            ? ""
+            : s?.name
+        }
+        placeholder={only ? ru.anydeskNameHint : "prod-api-02"}
         maxLength={120}
       />
       <label className="field">
@@ -736,30 +813,37 @@ function Editor({ s }: { s?: Item }) {
           ))}
         </select>
       </label>
-      <div className="pair">
-        <Field
-          label={ru.requiredHost}
-          value={host}
-          onChange={(e) => setHost(e.target.value)}
-          maxLength={255}
-          placeholder={ru.hostHint}
-        />
-        <Field
-          label={ru.requiredPort}
-          type="number"
-          min={1}
-          max={65535}
-          value={port}
-          onChange={(e) => setPort(e.target.value)}
-        />
-      </div>
-      <Field
-        label={ru.requiredLogin}
-        value={login}
-        onChange={(e) => setLogin(e.target.value)}
-        maxLength={128}
-        placeholder="deploy"
-      />
+      {only && hasServer && (
+        <div className="alert warning">{ru.onlyAnydesk}</div>
+      )}
+      {!only && (
+        <>
+          <div className="pair">
+            <Field
+              label={ru.requiredHost}
+              value={host}
+              onChange={(e) => setHost(e.target.value)}
+              maxLength={255}
+              placeholder={ru.hostHint}
+            />
+            <Field
+              label={ru.requiredPort}
+              type="number"
+              min={1}
+              max={65535}
+              value={port}
+              onChange={(e) => setPort(e.target.value)}
+            />
+          </div>
+          <Field
+            label={ru.requiredLogin}
+            value={login}
+            onChange={(e) => setLogin(e.target.value)}
+            maxLength={128}
+            placeholder="deploy"
+          />
+        </>
+      )}
       {!!data?.items.length && (
         <div className="alert warning" role="status">
           {ru.duplicate}
@@ -767,23 +851,73 @@ function Editor({ s }: { s?: Item }) {
           {ru.allowDuplicate}
         </div>
       )}
-      <Field
-        label={s ? ru.newPassword : ru.requiredPassword}
-        type="password"
-        autoComplete="new-password"
-        required={!s}
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        maxLength={512}
-        placeholder={s ? ru.leaveBlank : ru.enterPassword}
-      />
-      <button
-        type="button"
-        className="btn"
-        onClick={() => show(ru.generator, <Generator use={setPassword} />)}
-      >
-        {ru.generate}
-      </button>
+      {!only && (
+        <>
+          <Field
+            label={hasServer ? ru.newPassword : ru.requiredPassword}
+            type="password"
+            autoComplete="new-password"
+            required={!hasServer}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            maxLength={512}
+            placeholder={hasServer ? ru.leaveBlank : ru.enterPassword}
+          />
+          <button
+            type="button"
+            className="btn"
+            onClick={() => show(ru.generator, <Generator use={setPassword} />)}
+          >
+            {ru.generate}
+          </button>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={withAnydesk}
+              onChange={(e) => setWithAnydesk(e.target.checked)}
+            />
+            {ru.addAnydesk}
+          </label>
+          {!withAnydesk && s?.anydeskId && (
+            <div className="alert warning">{ru.removeAnydesk}</div>
+          )}
+        </>
+      )}
+      {hasAnydesk && (
+        <>
+          <Field
+            label={ru.anydeskId + " *"}
+            value={anydeskId}
+            onChange={(e) => setAnydeskId(e.target.value)}
+            maxLength={64}
+            placeholder="123 456 789"
+            inputMode="numeric"
+            pattern="[ ]*[0-9][0-9 ]*"
+            hint={ru.anydeskHint}
+          />
+          <Field
+            label={
+              s?.anydeskId ? ru.newAnydeskPassword : ru.anydeskPassword + " *"
+            }
+            type="password"
+            autoComplete="new-password"
+            required={!s?.anydeskId}
+            value={anydeskPassword}
+            onChange={(e) => setAnydeskPassword(e.target.value)}
+            maxLength={512}
+            placeholder={s?.anydeskId ? ru.leaveBlank : ru.enterPassword}
+          />
+          <button
+            type="button"
+            className="btn"
+            onClick={() =>
+              show(ru.generator, <Generator use={setAnydeskPassword} />)
+            }
+          >
+            {ru.generate} AnyDesk
+          </button>
+        </>
+      )}
       <label className="field">
         {ru.folder}
         <select value={folder} onChange={(e) => setFolder(e.target.value)}>

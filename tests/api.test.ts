@@ -140,6 +140,87 @@ it("stores encrypted credentials, handles search, personal stars, taxonomy and t
   await cleanup(new Date(Date.now() + 32 * 86400000), 30);
   expect((await a("trash")).total).toBe(0);
 });
+it("keeps standalone and additional AnyDesk credentials separate across edits and imports", async () => {
+  const anydeskPassword = randomToken();
+  const access = { anydeskId: "123 456 789", anydeskPassword };
+  const only = { protocol: "ANYDESK", ...access };
+  const ssh = {
+    protocol: "SSH",
+    name: "office",
+    host: "office",
+    login: member,
+    password: pass,
+  };
+  for (const bad of [
+    { ...only, anydeskId: " " },
+    { ...only, anydeskPassword: "" },
+    { ...only, host: ssh.host },
+    { ...ssh, anydeskId: access.anydeskId },
+    { ...ssh, anydeskPassword },
+    { ...ssh, ...access, password: "" },
+  ])
+    await a("servers", bad, "POST", 400);
+
+  const single = (await a("servers", only, "POST", 201)).server;
+  const mixed = (await a("servers", ssh, "POST", 201)).server;
+  const path = "servers/" + single.id,
+    other = "servers/" + mixed.id;
+  expect(single.name).toBe("AnyDesk 123456789");
+  expect([single.host, single.port, single.login]).toEqual([null, null, null]);
+  await a(path + "/open", {}, "POST", 400);
+  await a(other, access, "PATCH");
+  await a(other, { password: "", anydeskPassword: "" }, "PATCH");
+  const list = await b("servers?protocol=ANYDESK&q=123%20456");
+  expect(list.total).toBe(2);
+  expect(JSON.stringify(list).includes(anydeskPassword)).toBe(false);
+  expect((await b("servers/duplicates?anydeskId=123456789")).items.length).toBe(
+    2,
+  );
+  const copied = await b(other + "/copy", { kind: "both", anydesk: true });
+  expect(copied.login).toBe("123456789");
+  expect(copied.password === anydeskPassword).toBe(true);
+  expect((await b(other + "/reveal", {})).password === pass).toBe(true);
+  const stored = await db.server.findMany();
+  expect(
+    stored.every((s) => s.anydeskPasswordCiphertext?.startsWith("v1:")),
+  ).toBe(true);
+  expect(
+    stored[0].anydeskPasswordCiphertext !== stored[1].anydeskPasswordCiphertext,
+  ).toBe(true);
+
+  const passphrase = randomToken();
+  const bytes = await a("data/export", {
+    passphrase,
+    passphraseConfirm: passphrase,
+  });
+  const form = new FormData();
+  form.set(
+    "file",
+    new File([bytes], "backup.json", { type: "application/json" }),
+  );
+  form.set("passphrase", passphrase);
+  form.set("mode", "update");
+  await a(other, { anydeskId: null }, "PATCH");
+  await a(other + "/reveal", { anydesk: true }, "POST", 400);
+  await a(path, { anydeskPassword: randomToken() }, "PATCH");
+  expect((await a("data/import/commit", form)).updated).toBe(2);
+  for (const url of [other, path])
+    expect(
+      (await a(url + "/reveal", { anydesk: true })).password ===
+        anydeskPassword,
+    ).toBe(true);
+  expect(
+    Buffer.from(await a("audit/export.csv"))
+      .toString()
+      .includes(anydeskPassword),
+  ).toBe(false);
+  await a(other, { protocol: "ANYDESK" }, "PATCH");
+  await a(other + "/reveal", { anydesk: false }, "POST", 400);
+  expect((await a(other + "/reveal", {})).password === anydeskPassword).toBe(
+    true,
+  );
+  for (const url of [other, path]) await a(url, {}, "DELETE", 204);
+});
 it("enables TOTP and rejects replay, consumes one recovery code", async () => {
   const { secret } = await b("me/2fa/totp/setup", {});
   const code = await generate({ secret });

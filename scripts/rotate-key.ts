@@ -24,12 +24,21 @@ async function rotate() {
         "LOCK TABLE servers, users IN ACCESS EXCLUSIVE MODE",
       );
       for (const s of await t.server.findMany({
-        select: { id: true, passwordCiphertext: true, updatedAt: true },
+        select: {
+          id: true,
+          passwordCiphertext: true,
+          anydeskPasswordCiphertext: true,
+          updatedAt: true,
+        },
       }))
         await t.server.update({
           where: { id: s.id },
           data: {
-            passwordCiphertext: change(s.passwordCiphertext),
+            passwordCiphertext:
+              s.passwordCiphertext && change(s.passwordCiphertext),
+            anydeskPasswordCiphertext:
+              s.anydeskPasswordCiphertext &&
+              change(s.anydeskPasswordCiphertext),
             updatedAt: s.updatedAt,
           },
         });

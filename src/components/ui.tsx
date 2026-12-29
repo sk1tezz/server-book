@@ -29,10 +29,11 @@ export type Account = {
   recoveryRemaining: number;
 };
 export type Item = Named & {
-  protocol: "SSH" | "RDP" | "OTHER";
-  host: string;
-  port: number;
-  login: string;
+  protocol: "SSH" | "RDP" | "OTHER" | "ANYDESK";
+  host: string | null;
+  port: number | null;
+  login: string | null;
+  anydeskId: string | null;
   folder: Named | null;
   tags: Named[];
   favorite: boolean;

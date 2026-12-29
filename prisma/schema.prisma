@@ -10,6 +10,7 @@ enum Protocol {
   SSH
   RDP
   OTHER
+  ANYDESK
 }
 
 model User {
@@ -167,10 +168,12 @@ model Server {
   updatedAt          DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   name               String      @db.VarChar(120)
   protocol           Protocol
-  host               String      @db.VarChar(255)
-  port               Int
-  login              String      @db.VarChar(128)
-  passwordCiphertext String      @map("password_ciphertext")
+  host               String?     @db.VarChar(255)
+  port               Int?
+  login              String?     @db.VarChar(128)
+  passwordCiphertext String?     @map("password_ciphertext")
+  anydeskId          String?     @map("anydesk_id") @db.VarChar(64)
+  anydeskPasswordCiphertext String? @map("anydesk_password_ciphertext")
   folderId           String?     @map("folder_id") @db.Uuid
   folder             Folder?     @relation(fields: [folderId], references: [id], onDelete: SetNull)
   createdByLogin     String      @map("created_by_login") @db.VarChar(64)

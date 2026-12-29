@@ -2,7 +2,7 @@ import { ru } from "../messages/ru";
 import { randomBytes, randomUUID, scrypt } from "node:crypto";
 import { z } from "zod";
 import { NextResponse } from "next/server";
-import { card } from "../lib/cards";
+import { cardFields, validAccess } from "../lib/cards";
 import { label, normalize, account } from "../lib/input";
 import { seal, unseal } from "../lib/crypto";
 import { audit, check, limit, Problem, type Context, type Routes } from "./api";
@@ -17,10 +17,11 @@ const payload = z.strictObject({
   tags: z.array(z.strictObject({ name: tag })).max(1000),
   servers: z
     .array(
-      card
+      cardFields
         .omit({ folderId: true, tagIds: true, favorite: true })
         .extend({ folder: folder.nullable(), tags: z.array(tag).max(20) })
-        .strict(),
+        .strict()
+        .refine(validAccess),
     )
     .max(10000),
 });
@@ -102,7 +103,9 @@ async function download(c: Context) {
   });
   const servers = rows.map((s) => ({
     ...snapshot(s),
-    password: unseal(s.passwordCiphertext),
+    password: s.passwordCiphertext && unseal(s.passwordCiphertext),
+    anydeskPassword:
+      s.anydeskPasswordCiphertext && unseal(s.anydeskPasswordCiphertext),
   }));
   const file = await pack(
     { exportedBy: c.user.login, folders, tags, servers },
@@ -169,9 +172,13 @@ async function taxonomy(
     counts: { new: missing.length, existing: all.size - missing.length },
   };
 }
-const key = (s: { host: string; login: string; port: number }) =>
-  JSON.stringify([normalize(s.host), s.port, normalize(s.login)]);
 type ImportItem = z.infer<typeof payload>["servers"][number];
+const key = (
+  s: Pick<ImportItem, "protocol" | "host" | "login" | "port" | "anydeskId">,
+) =>
+  s.protocol === "ANYDESK"
+    ? "ANYDESK:" + s.anydeskId
+    : JSON.stringify([normalize(s.host!), s.port, normalize(s.login!)]);
 type Change = { input: ImportItem; old?: Row; id: string };
 async function applyBatch(
   c: Context,
@@ -188,7 +195,11 @@ async function applyBatch(
       host,
       login,
       port,
-      passwordCiphertext: seal(password),
+      passwordCiphertext: password ? seal(password) : null,
+      anydeskId: input.anydeskId ?? null,
+      anydeskPasswordCiphertext: input.anydeskPassword
+        ? seal(input.anydeskPassword)
+        : null,
       folderId: folder ? folderIds.get(normalize(folder)) : null,
       updatedByLogin: c.user.login,
       updatedByUserId: c.user.id,
@@ -209,9 +220,11 @@ async function applyBatch(
     const count = await c.t.$executeRaw`UPDATE servers s SET
  name=x.name, protocol=x.protocol, host=x.host, login=x.login, port=x.port,
  password_ciphertext=x."passwordCiphertext", folder_id=x."folderId",
+ anydesk_id=x."anydeskId", anydesk_password_ciphertext=x."anydeskPasswordCiphertext",
  updated_by_login=x."updatedByLogin", updated_by_user_id=x."updatedByUserId", updated_at=clock_timestamp()
  FROM jsonb_to_recordset(${JSON.stringify(updates)}::jsonb)
- AS x(id uuid,name text,protocol "Protocol",host text,login text,port int,"passwordCiphertext" text,"folderId" uuid,"updatedByLogin" text,"updatedByUserId" uuid)
+ AS x(id uuid,name text,protocol "Protocol",host text,login text,port int,"passwordCiphertext" text,
+ "anydeskId" text,"anydeskPasswordCiphertext" text,"folderId" uuid,"updatedByLogin" text,"updatedByUserId" uuid)
  WHERE s.id=x.id AND s.deleted_at IS NULL`;
     check(count === updates.length, 409, ru.conflict);
     await c.t.serverTag.deleteMany({

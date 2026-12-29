@@ -1,20 +1,37 @@
 import { z } from "zod";
 import { label, uuid } from "./input";
-export const protocol = z.enum(["SSH", "RDP", "OTHER"]);
-export const defaults = { SSH: 22, RDP: 3389, OTHER: undefined };
+export const protocol = z.enum(["SSH", "RDP", "OTHER", "ANYDESK"]);
+export const defaults = {
+  SSH: 22,
+  RDP: 3389,
+  OTHER: undefined,
+  ANYDESK: undefined,
+};
 export const credentials = z.object({
   host: label(255).regex(/^[^\s/\\]+$/),
   port: z.number().int().min(1).max(65535),
   login: label(128),
 });
-export const card = credentials.extend({
+export const anydeskId = z
+  .string()
+  .trim()
+  .max(64)
+  .regex(/^[0-9 ]+$/)
+  .transform((s) => s.replaceAll(" ", ""));
+const secret = z
+  .string()
+  .min(1)
+  .max(512)
+  .regex(/^[^\r\n]*$/);
+export const cardFields = z.object({
   protocol,
   name: label(120),
-  password: z
-    .string()
-    .min(1)
-    .max(512)
-    .regex(/^[^\r\n]*$/),
+  host: credentials.shape.host.nullish(),
+  port: credentials.shape.port.nullish(),
+  login: credentials.shape.login.nullish(),
+  password: secret.nullish(),
+  anydeskId: anydeskId.nullish(),
+  anydeskPassword: secret.nullish(),
   folderId: uuid.nullable().optional(),
   tagIds: z
     .array(uuid)
@@ -23,7 +40,29 @@ export const card = credentials.extend({
     .optional(),
   favorite: z.boolean().optional(),
 });
-export function uri(s: z.infer<typeof credentials> & { protocol: string }) {
+type Access = Pick<
+  z.infer<typeof cardFields>,
+  | "protocol"
+  | "host"
+  | "port"
+  | "login"
+  | "password"
+  | "anydeskId"
+  | "anydeskPassword"
+>;
+export function validAccess(s: Access) {
+  const hasPassword = !!s.password;
+  const hasAnyDesk = !!s.anydeskPassword;
+  if (!!s.anydeskId !== hasAnyDesk) return false;
+  if (s.protocol === "ANYDESK")
+    return hasAnyDesk && !s.host && !s.port && !s.login && !hasPassword;
+  return !!(s.host && s.port && s.login && hasPassword);
+}
+export const card = cardFields.refine((s) => validAccess(s));
+export function uri(
+  s: Pick<Access, "host" | "port" | "login"> & { protocol: string },
+) {
+  if (!s.host || !s.port || !s.login) throw Error("Missing credentials");
   const host =
     s.host.includes(":") && !s.host.startsWith("[")
       ? "[" + s.host + "]"

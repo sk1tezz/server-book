@@ -330,3 +330,71 @@ test("team workflow and visual acceptance", async ({ page: p, browser }) => {
   await p.context().setOffline(false);
   expect(errors).toEqual([]);
 });
+
+test("AnyDesk alone on mobile and alongside SSH on desktop", async ({
+  page: p,
+}) => {
+  const remote = randomToken(),
+    ssh = randomToken();
+  const fits = async () =>
+    expect(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  await enter(p);
+  await p.getByRole("link", { name: "Добавить сервер" }).click();
+  await p.setViewportSize({ width: 360, height: 800 });
+  await p.getByLabel("Протокол *").selectOption("ANYDESK");
+  await expect(p.getByLabel("Хост / IP *")).toHaveCount(0);
+  await p.getByLabel("ID AnyDesk *").fill("123 456 789");
+  await p.getByLabel("Пароль AnyDesk *").fill(remote);
+  await fits();
+  await btn(p, "Создать сервер").click();
+  await p.getByRole("heading", { name: "AnyDesk 123456789" }).waitFor();
+  await expect(btn(p, "Открыть в клиенте")).toHaveCount(0);
+  await fits();
+  await btn(p, "Показать пароль AnyDesk").click();
+  await expect
+    .poll(async () => (await p.locator("article").innerText()).includes(remote))
+    .toBe(true);
+  await btn(p, "Скрыть пароль AnyDesk").click();
+  await btn(p, "Скопировать ID и пароль AnyDesk").click();
+  await expect
+    .poll(
+      async () =>
+        (await p.evaluate(() => navigator.clipboard.readText())).replaceAll(
+          "\r\n",
+          "\n",
+        ) ===
+        "123456789\n" + remote,
+    )
+    .toBe(true);
+  await p.setViewportSize({ width: 1440, height: 960 });
+  await p.getByRole("link", { name: "Редактировать" }).click();
+  await p.getByLabel("Протокол *").selectOption("SSH");
+  await p.getByLabel("Название *").fill("workstation");
+  await p.getByLabel("Хост / IP *").fill("office.local");
+  await p.getByLabel("Логин *").fill("deploy");
+  await p.getByLabel("Пароль *", { exact: true }).fill(ssh);
+  await expect(p.getByLabel("Добавить доступ AnyDesk")).toBeChecked();
+  await btn(p, "Сохранить").click();
+  await p.getByRole("heading", { name: "workstation" }).waitFor();
+  await btn(p, "Показать пароль").click();
+  await expect
+    .poll(async () => (await p.locator("article").innerText()).includes(ssh))
+    .toBe(true);
+  await btn(p, "Показать пароль AnyDesk").click();
+  await expect
+    .poll(async () => {
+      const text = await p.locator("article").innerText();
+      return text.includes(remote) && !text.includes(ssh);
+    })
+    .toBe(true);
+  await p.goto("/");
+  await p.setViewportSize({ width: 360, height: 800 });
+  await p.getByLabel("Поиск серверов").fill("123456789");
+  await expect(p.locator("article.card")).toHaveCount(1);
+  await btn(p, "Скопировать ID AnyDesk").waitFor();
+  await fits();
+});

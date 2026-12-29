@@ -4,7 +4,9 @@ import { z } from "zod";
 import { db, type Tx } from "./db";
 import { audit, check, limit, type Context, type Routes } from "./api";
 import {
-  card,
+  anydeskId,
+  cardFields,
+  validAccess,
   credentials,
   defaults,
   escapeLike,
@@ -32,6 +34,7 @@ export function snapshot(s: Row) {
     host,
     port,
     login,
+    anydeskId: s.anydeskId,
     folder: s.folder?.name ?? null,
     tags: s.tags.map((t) => t.tag.name).sort(),
   };
@@ -63,7 +66,8 @@ export function dto(s: Row) {
     folder,
     folderId,
     tags: s.tags.map((r) => r.tag),
-    hasPassword: true,
+    hasPassword: !!s.passwordCiphertext,
+    anydeskId: s.anydeskId,
     favorite: !!s.favorites.length,
     createdAt,
     updatedAt,
@@ -76,7 +80,9 @@ export function dto(s: Row) {
   };
 }
 export const subject = (s: Row) =>
-  [s.name, s.protocol, s.host + ":" + s.port, s.login].join(" · ");
+  s.protocol === "ANYDESK"
+    ? [s.name, "AnyDesk", s.anydeskId].join(" · ")
+    : [s.name, s.protocol, s.host + ":" + s.port, s.login].join(" · ");
 export function diff(a: Row, b: Row) {
   const before = snapshot(a),
     after = snapshot(b);
@@ -88,16 +94,20 @@ export function diff(a: Row, b: Row) {
 }
 async function duplicates(
   t: Tx,
-  s: z.infer<typeof credentials>,
+  s: Partial<Pick<Row, "host" | "port" | "login" | "anydeskId">>,
   excludeId?: string,
 ) {
   return t.server.findMany({
     where: {
       deletedAt: null,
-      port: s.port,
       id: excludeId ? { not: excludeId } : undefined,
-      host: { equals: s.host, mode: "insensitive" },
-      login: { equals: s.login, mode: "insensitive" },
+      ...(s.anydeskId && !s.host
+        ? { anydeskId: s.anydeskId }
+        : {
+            port: s.port,
+            host: { equals: s.host, mode: "insensitive" },
+            login: { equals: s.login, mode: "insensitive" },
+          }),
     },
     select: {
       id: true,
@@ -106,6 +116,7 @@ async function duplicates(
       host: true,
       login: true,
       port: true,
+      anydeskId: true,
       folder: named,
     },
   });
@@ -127,42 +138,76 @@ async function favorite(c: Context, serverId: string, on: boolean) {
   else await c.t.favorite.deleteMany({ where: { userId, serverId } });
 }
 async function save(c: Context, body: Record<string, unknown>, old?: Row) {
-  const b = card
+  const b = cardFields
     .partial()
     .strict()
-    .extend({ password: z.string().optional() })
+    .extend({
+      password: z.string().optional(),
+      anydeskPassword: z.string().optional(),
+      name: z.string().trim().optional(),
+    })
     .parse(body);
-  if (b.password && /[\r\n]/.test(b.password)) check(false, 400, ru.lineBreak);
-  const schema = old
-    ? card.extend({ password: card.shape.password.optional() })
-    : card;
-  const input = schema.parse({
-    ...old,
+  for (const value of [b.password, b.anydeskPassword])
+    if (value && /[\r\n]/.test(value)) check(false, 400, ru.lineBreak);
+  const protocol = b.protocol ?? old?.protocol;
+  const only = protocol === "ANYDESK";
+  const idValue = b.anydeskId === undefined ? old?.anydeskId : b.anydeskId;
+  const autoName = only && idValue ? "AnyDesk " + idValue : undefined;
+  const name =
+    b.name ??
+    (old?.name === "AnyDesk " + old?.anydeskId && only ? autoName : old?.name);
+  const input = cardFields.parse({
+    ...(only ? {} : old),
     ...b,
-    port: b.port ?? old?.port ?? (b.protocol && defaults[b.protocol]),
-    password: old && !b.password ? undefined : b.password,
-  });
-  const { name, host, port, protocol, login, folderId, tagIds } = input;
-  const data = {
-    name,
-    host,
-    port,
     protocol,
-    login,
+    name: name || autoName,
+    anydeskId: idValue,
+    port:
+      b.port === undefined && !only
+        ? (old?.port ?? (protocol && defaults[protocol]))
+        : b.port,
+    password: b.password || undefined,
+    anydeskPassword: b.anydeskPassword || undefined,
+  });
+  const { folderId, tagIds } = input;
+  const passwordCiphertext = input.password
+    ? seal(input.password)
+    : only
+      ? null
+      : (old?.passwordCiphertext ?? null);
+  const anydeskPasswordCiphertext = input.anydeskPassword
+    ? seal(input.anydeskPassword)
+    : input.anydeskId
+      ? (old?.anydeskPasswordCiphertext ?? null)
+      : null;
+  check(
+    validAccess({
+      ...input,
+      password: passwordCiphertext,
+      anydeskPassword: anydeskPasswordCiphertext,
+    }),
+  );
+  const data = {
+    name: input.name,
+    host: input.host ?? null,
+    port: input.port ?? null,
+    protocol: input.protocol,
+    login: input.login ?? null,
+    anydeskId: input.anydeskId ?? null,
+    passwordCiphertext,
+    anydeskPasswordCiphertext,
     folderId,
     updatedByUserId: c.user.id,
     updatedByLogin: c.user.login,
   };
-  const passwordCiphertext = b.password ? seal(b.password) : undefined;
   const { id } = old
     ? await c.t.server.update({
         where: { id: old.id, deletedAt: null },
-        data: { ...data, passwordCiphertext },
+        data,
       })
     : await c.t.server.create({
         data: {
           ...data,
-          passwordCiphertext: passwordCiphertext!,
           createdByLogin: c.user.login,
           createdByUserId: c.user.id,
         },
@@ -181,7 +226,12 @@ async function save(c: Context, body: Record<string, unknown>, old?: Row) {
   });
   await audit(c, old ? "server.updated" : "server.created", id, subject(s), {
     ...(old
-      ? { changes: diff(old, s), passwordChanged: !!passwordCiphertext }
+      ? {
+          changes: diff(old, s),
+          passwordChanged:
+            old.passwordCiphertext !== passwordCiphertext ||
+            old.anydeskPasswordCiphertext !== anydeskPasswordCiphertext,
+        }
       : snapshot(s)),
   });
   return s;
@@ -223,7 +273,12 @@ async function list(c: Context, trash = false) {
       ? Prisma.sql`s.deleted_at IS NOT NULL`
       : Prisma.sql`s.deleted_at IS NULL`,
   ];
-  if (p) clauses.push(Prisma.sql`s.protocol::text=${p}`);
+  if (p)
+    clauses.push(
+      p === "ANYDESK"
+        ? Prisma.sql`s.anydesk_id IS NOT NULL`
+        : Prisma.sql`s.protocol::text=${p}`,
+    );
   if (folderId)
     clauses.push(
       folderId === "none"
@@ -241,7 +296,7 @@ async function list(c: Context, trash = false) {
   if (q) {
     const like = "%" + escapeLike(q) + "%";
     clauses.push(
-      Prisma.sql`((s.name ILIKE ${like} OR s.host ILIKE ${like} OR s.port::text ILIKE ${like} OR s.login ILIKE ${like} OR f.name ILIKE ${like} OR EXISTS(SELECT FROM server_tags st JOIN tags t ON st.tag_id=t.id WHERE st.server_id=s.id AND t.name ILIKE ${like})))`,
+      Prisma.sql`((s.name ILIKE ${like} OR s.anydesk_id ILIKE ${like.replaceAll(" ", "")} OR s.host ILIKE ${like} OR s.port::text ILIKE ${like} OR s.login ILIKE ${like} OR f.name ILIKE ${like} OR EXISTS(SELECT FROM server_tags st JOIN tags t ON st.tag_id=t.id WHERE st.server_id=s.id AND t.name ILIKE ${like})))`,
     );
   }
   const from = Prisma.sql`FROM servers s LEFT JOIN folders f ON s.folder_id=f.id WHERE ${Prisma.join(clauses, " AND ")}`;
@@ -274,6 +329,12 @@ async function list(c: Context, trash = false) {
 async function secret(c: Context, type: string) {
   limit("secret" + c.user.id, 60);
   const s = await get(c);
+  const anydesk =
+    z.boolean().optional().parse(c.body.anydesk) ?? s.protocol === "ANYDESK";
+  const ciphertext = anydesk
+    ? s.anydeskPasswordCiphertext
+    : s.passwordCiphertext;
+  check(ciphertext);
   const kind =
     type === "copy"
       ? z.enum(["password", "login", "both"]).parse(c.body.kind)
@@ -284,14 +345,22 @@ async function secret(c: Context, type: string) {
       : kind === "reveal"
         ? "password.revealed"
         : (kind === "both" ? "credentials" : kind) + ".copied";
-  await audit(c, "server." + action, s.id, subject(s), snapshot(s));
+  await audit(
+    c,
+    (anydesk ? "server.anydesk." : "server.") + action,
+    s.id,
+    subject(s),
+    snapshot(s),
+  );
   if (kind === "open") {
-    check(s.protocol !== "OTHER");
+    check(!anydesk && (s.protocol === "SSH" || s.protocol === "RDP"));
     return { protocol: s.protocol, uri: uri(s) };
   }
   return {
-    ...(kind === "login" || kind === "both" ? { login: s.login } : {}),
-    ...(kind === "login" ? {} : { password: unseal(s.passwordCiphertext) }),
+    ...(kind === "login" || kind === "both"
+      ? { login: anydesk ? s.anydeskId : s.login }
+      : {}),
+    ...(kind === "login" ? {} : { password: unseal(ciphertext) }),
   };
 }
 async function trash(c: Context, restore = false) {
@@ -363,9 +432,11 @@ export const servers: Routes = {
   "GET servers/duplicates": async (c) => ({
     items: await duplicates(
       c.t,
-      credentials
-        .extend({ port: z.coerce.number().int().min(1).max(65535) })
-        .parse(c.q),
+      c.q.anydeskId !== undefined
+        ? { anydeskId: anydeskId.parse(c.q.anydeskId) }
+        : credentials
+            .extend({ port: z.coerce.number().int().min(1).max(65535) })
+            .parse(c.q),
       uuid.optional().parse(c.q.excludeId),
     ),
   }),
